@@ -1,0 +1,17 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/ ..\FrameXML\UI.xsd">
+	<!-- Neue Libraries nur hier eintragen. Ace3 r1403, nur die genutzten Module. -->
+	<Script file="Libs\Ace3\LibStub\LibStub.lua"/>
+	<Include file="Libs\Ace3\CallbackHandler-1.0\CallbackHandler-1.0.xml"/>
+	<Include file="Libs\Ace3\AceAddon-3.0\AceAddon-3.0.xml"/>
+	<Include file="Libs\Ace3\AceEvent-3.0\AceEvent-3.0.xml"/>
+	<Include file="Libs\Ace3\AceTimer-3.0\AceTimer-3.0.xml"/>
+	<Include file="Libs\Ace3\AceDB-3.0\AceDB-3.0.xml"/>
+	<Include file="Libs\Ace3\AceDBOptions-3.0\AceDBOptions-3.0.xml"/>
+	<Include file="Libs\Ace3\AceLocale-3.0\AceLocale-3.0.xml"/>
+	<Include file="Libs\Ace3\AceConsole-3.0\AceConsole-3.0.xml"/>
+	<Include file="Libs\Ace3\AceGUI-3.0\AceGUI-3.0.xml"/>
+	<Include file="Libs\Ace3\AceConfig-3.0\AceConfig-3.0.xml"/>
+	<Script file="Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua"/>
+	<!-- DRList-1.0 (MIT, wardz): ordnet Kontrolleffekt-Zauber ihrer Kategorie zu. -->
+	<Include file="Libs\DRList-1.0\DRList-1.0.xml"/>
+</Ui>

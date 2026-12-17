@@ -1,0 +1,19 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/ ..\FrameXML\UI.xsd">
+	<!-- Interne Module; jedes ist ein AceAddon-Modul von Imbue. -->
+	<Script file="ComboPoints.lua"/>
+	<Script file="CrowdControl.lua"/>
+	<Script file="Weapons.lua"/>
+	<!-- Knöpfe des Waffenmoduls (Gift/Stein auflegen, Restzeit, Vorrat); braucht Weapons.lua. -->
+	<Script file="WeaponButtons.lua"/>
+	<!-- Taschendiebstahl: erst Zählung, dann gemeinsame Bausteine (PickPocket.UI), dann die Anzeigen. -->
+	<Script file="PickPocket.lua"/>
+	<Script file="PickPocketUI.lua"/>
+	<Script file="PickPocketWindow.lua"/>
+	<Script file="PickPocketOptionsUI.lua"/>
+	<Script file="PickPocketProfessions.lua"/>
+	<Script file="PickPocketMinimap.lua"/>
+	<!-- Rangleiste im Berufsfenster: Gifte mit Angeln-Füllung in Giftgrün. -->
+	<Script file="PoisonRankBar.lua"/>
+	<!-- Charakterhervorhebung/Silhouette nur beim Schleichen (CVars). -->
+	<Script file="Stealth.lua"/>
+</Ui>

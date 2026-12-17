@@ -1,0 +1,20 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/ ..\FrameXML\UI.xsd">
+	<!-- Einzige Ladedatei der TOC; Reihenfolge ist relevant: Libs → Locales → Core → Rest. -->
+	<Include file="Libs.xml"/>
+	<Include file="Locales\Locales.xml"/>
+	<Script file="Core.lua"/>
+	<!-- Gemeinsame kleine Hilfen der Module (Safe, IsRogue, SpellName, Hex). -->
+	<Script file="Util.lua"/>
+	<!-- Farbe der Namensschild-Lebensbalken (Kontrolleffekt, Quest-Gegner); vor den Modulen. -->
+	<Script file="PlateColor.lua"/>
+	<Script file="Options.lua"/>
+	<Script file="Commands.lua"/>
+	<!-- Eigene AceGUI-Widgets für die Optionen. -->
+	<Script file="SnapSlider.lua"/>
+	<Script file="Overview.lua"/>
+	<Include file="Modules\Modules.xml"/>
+	<!-- Eintrag im Addon-Sammelknopf der Minimap; öffnet Taschendiebstahl im Berufsfenster aus den Modulen. -->
+	<Script file="Compartment.lua"/>
+	<!-- Vorschau-Widget der Optionen; nutzt die Module, darum zuletzt. -->
+	<Script file="Preview.lua"/>
+</Ui>

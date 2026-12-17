@@ -1,0 +1,131 @@
+# Lint, Paket und Veröffentlichung für Imbue.
+#
+# Ablauf (siehe CLAUDE.md, „Befehle / Release“):
+#   - Jeder Push und jeder Pull Request läuft durch luacheck.
+#   - Auf main gilt: Ist die Version aus Imbue/Imbue.toc noch nicht als Tag vorhanden und der Lint
+#     grün, setzt die CI den Tag, baut das Paket mit dem BigWigs-Packager und veröffentlicht es.
+#   - Stufe aus der TOC-Version:
+#       x.y.z-alpha.N  -> GitHub-Prerelease, kein CurseForge
+#       x.y.z-beta.N   -> normales GitHub-Release, Titel mit „(Beta)“, CurseForge als Beta
+#       x.y.z          -> normales GitHub-Release, CurseForge als Release
+#   - Den CurseForge-Upload macht der Packager (Projekt-ID aus X-Curse-Project-ID der TOC,
+#     Spielversion aus ## Interface). Das GitHub-Release legt dieser Workflow selbst an, weil der
+#     Packager Betas auf GitHub immer als Prerelease markiert.
+#
+# Benötigtes Secret: CF_API_TOKEN (CurseForge-API-Token, nur im Repo unter Settings > Secrets).
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: luacheck
+        uses: lunarmodules/luacheck@v1
+
+  release:
+    needs: lint
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # Packager braucht die Tag-Historie für Version und Changelog
+
+      - name: Version aus der TOC lesen
+        id: ver
+        run: |
+          v=$(sed -n 's/^## Version:[[:space:]]*//p' Imbue/Imbue.toc | tr -d '\r' | head -n1)
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$ ]]; then
+            echo "::error file=Imbue/Imbue.toc::Version '$v' passt nicht zum Schema x.y.z[-alpha.N|-beta.N]"
+            exit 1
+          fi
+          case "$v" in
+            *-alpha.*) stage=alpha ;;
+            *-beta.*)  stage=beta ;;
+            *)         stage=release ;;
+          esac
+          if git rev-parse -q --verify "refs/tags/$v" >/dev/null; then
+            echo "Version $v ist schon veröffentlicht, nichts zu tun."
+            new=false
+          else
+            new=true
+          fi
+          {
+            echo "version=$v"
+            echo "stage=$stage"
+            echo "new=$new"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Tag setzen
+        if: steps.ver.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$VERSION" -m "Imbue $VERSION"
+          git push origin "refs/tags/$VERSION"
+
+      - name: Paket bauen (und bei Beta/Release nach CurseForge laden)
+        if: steps.ver.outputs.new == 'true'
+        uses: BigWigsMods/packager@v2
+        env:
+          # Alpha geht nicht nach CurseForge: ohne Token lädt der Packager nichts hoch.
+          CF_API_TOKEN: ${{ steps.ver.outputs.stage != 'alpha' && secrets.CF_API_TOKEN || '' }}
+
+      - name: Release-Notizen aus CHANGELOG.md
+        if: steps.ver.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          # Alle Abschnitte der aktuellen Minor-Linie (x.y.*), der Changelog wird nur bei neuen
+          # Funktionen gepflegt, nicht pro Build.
+          minor=$(echo "$VERSION" | cut -d. -f1,2)
+          awk -v m="## $minor." '
+            /^## / { keep = (index($0, m) == 1) }
+            keep { print }
+          ' CHANGELOG.md > .release/NOTES.md
+          [ -s .release/NOTES.md ] || echo "Keine Changelog-Einträge für $minor." > .release/NOTES.md
+          cat .release/NOTES.md
+
+      - name: GitHub-Release anlegen
+        if: steps.ver.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          STAGE: ${{ steps.ver.outputs.stage }}
+        run: |
+          shopt -s nullglob
+          zips=(.release/*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then
+            echo "::error::Der Packager hat keine ZIP erzeugt"
+            exit 1
+          fi
+          title="Imbue $VERSION"
+          flags=()
+          case "$STAGE" in
+            alpha) flags+=(--prerelease) ;;
+            beta)  title="$title (Beta)" ;;
+          esac
+          gh release create "$VERSION" "${zips[@]}" \
+            --title "$title" \
+            --notes-file .release/NOTES.md \
+            --verify-tag \
+            "${flags[@]}"

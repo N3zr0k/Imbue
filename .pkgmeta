@@ -1,0 +1,18 @@
+package-as: Imbue
+
+# Das Spiel-Addon liegt im Unterordner Imbue/; nur dieser landet im Paket.
+move-folders:
+  Imbue/Imbue: Imbue
+
+ignore:
+  - documentation
+  - README.md
+  - CHANGELOG.md
+  - BUGFIX.md
+  - .luacheckrc
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+enable-nolib-creation: no

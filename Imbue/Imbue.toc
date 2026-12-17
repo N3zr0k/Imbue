@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: |A:icons_64x64_poison:16:16|a |cffe6e6e6IMB|r|cff5fff4fU|r|cffe6e6e6E|r
+## Notes: Apply weapon imbues (poisons, sharpening stones, weightstones, oils, shaman imbues) with one click.
+## Notes-deDE: Waffenverzauberungen (Gifte, Wetzsteine, Gewichtssteine, Öle, Schamanen-Imbues) mit einem Klick auflegen.
+## Author: N3zr0k
+## Version: 0.2.14-beta.1
+## SavedVariables: ImbueDB
+## X-License: MIT
+## X-Website: https://github.com/
+## X-Curse-Project-ID: 1765456
+
+Imbue.xml
