@@ -107,4 +107,4 @@ Veröffentlicht wird über GitHub Actions (`.github/workflows/release.yml`), ges
 | `x.y.z-beta.N` | normales Release, Titel „(Beta)“ | Beta |
 | `x.y.z` | normales Release | Release |
 
-Der CurseForge-Upload braucht das Repo-Secret `CF_API_TOKEN` (Token von https://authors.curseforge.com/#/settings/api-tokens). Projekt-ID und Spielversion liest der Packager aus der TOC (`X-Curse-Project-ID`, `## Interface`). Die Release-Notizen auf GitHub sind die CHANGELOG-Abschnitte der aktuellen Minor-Linie; CurseForge zeigt die ganze `CHANGELOG.md`.
+Fehlt das Secret, bricht der Lauf bei Beta und Release ab. Ein ausgefallener Upload lässt sich unter Actions › CI › Run workflow mit „curseforge_nachholen“ nachholen. Der CurseForge-Upload braucht das Repo-Secret `CF_API_TOKEN` (Token von https://authors.curseforge.com/#/settings/api-tokens). Projekt-ID und Spielversion liest der Packager aus der TOC (`X-Curse-Project-ID`, `## Interface`). Die Release-Notizen auf GitHub sind die CHANGELOG-Abschnitte der aktuellen Minor-Linie; CurseForge zeigt die ganze `CHANGELOG.md`.

@@ -2,7 +2,7 @@
 
 Imbue legt Waffenverzauberungen mit einem Klick auf und behält sie im Blick: Gifte, Wetzsteine, Gewichtssteine, Öle und Schamanen-Imbues. Das Addon ist für **WoW Forever** gebaut und läuft eigenständig, ohne andere Addons.
 
-> **Status:** 0.2.14-beta.1 – Gerüst, Kombopunkte, Kontrolleffekte, Taschendiebstahl-Statistik, Waffenknöpfe (Gifte und Wetzsteine mit einem Klick), das Modul Schleichen, ein giftgrüner Rangbalken für Gifte im Berufsfenster und neu: Imbue lädt nur noch bei Schurken.
+> **Status:** 0.2.14-beta.2 – Gerüst, Kombopunkte, Kontrolleffekte, Taschendiebstahl-Statistik, Waffenknöpfe (Gifte und Wetzsteine mit einem Klick), das Modul Schleichen, ein giftgrüner Rangbalken für Gifte im Berufsfenster und neu: Imbue lädt nur noch bei Schurken.
 
 ## Installation
 

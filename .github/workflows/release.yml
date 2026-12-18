@@ -13,6 +13,9 @@
 #     Packager Betas auf GitHub immer als Prerelease markiert.
 #
 # Benötigtes Secret: CF_API_TOKEN (CurseForge-API-Token, nur im Repo unter Settings > Secrets).
+# Fehlt das Secret, bricht der Lauf bei Beta/Release ab, statt CurseForge still zu überspringen.
+# Nachholen: Actions > CI > Run workflow mit „curseforge_nachholen“ lädt die TOC-Version
+# (Beta/Release mit schon vorhandenem GitHub-Release) nachträglich zu CurseForge hoch.
 
 name: CI
 
@@ -21,6 +24,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      curseforge_nachholen:
+        description: 'CurseForge-Upload für die TOC-Version nachholen (GitHub-Release existiert schon)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,6 +58,9 @@ jobs:
 
       - name: Version aus der TOC lesen
         id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CATCHUP: ${{ github.event_name == 'workflow_dispatch' && inputs.curseforge_nachholen }}
         run: |
           v=$(sed -n 's/^## Version:[[:space:]]*//p' Imbue/Imbue.toc | tr -d '\r' | head -n1)
           if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$ ]]; then
@@ -61,34 +72,94 @@ jobs:
             *-beta.*)  stage=beta ;;
             *)         stage=release ;;
           esac
-          if git rev-parse -q --verify "refs/tags/$v" >/dev/null; then
+          # Maßgeblich ist das GitHub-Release, nicht der Tag: bricht ein Lauf nach dem Tag ab,
+          # holt der nächste Push die Veröffentlichung nach.
+          if gh release view "$v" >/dev/null 2>&1; then
             echo "Version $v ist schon veröffentlicht, nichts zu tun."
             new=false
           else
             new=true
           fi
+          if git rev-parse -q --verify "refs/tags/$v" >/dev/null; then
+            tagged=true
+          else
+            tagged=false
+          fi
+          # Nachholen: nur Upload zu CurseForge für eine schon veröffentlichte Beta/Release.
+          catchup=false
+          if [ "$CATCHUP" = "true" ]; then
+            if [ "$stage" = "alpha" ]; then
+              echo "::error::$v ist eine Alpha, Alphas gehen nicht nach CurseForge"
+              exit 1
+            fi
+            if [ "$tagged" != "true" ] || [ "$new" = "true" ]; then
+              echo "::error::Für $v gibt es noch kein GitHub-Release, ein normaler Push veröffentlicht es samt CurseForge"
+              exit 1
+            fi
+            catchup=true
+          fi
           {
             echo "version=$v"
             echo "stage=$stage"
             echo "new=$new"
+            echo "tagged=$tagged"
+            echo "catchup=$catchup"
           } >> "$GITHUB_OUTPUT"
+
+      # Ohne Token überspringt der Packager CurseForge stillschweigend und der Lauf bleibt grün.
+      # Bei Beta und Release deshalb vorher hart abbrechen.
+      - name: CurseForge-Token prüfen
+        if: (steps.ver.outputs.new == 'true' || steps.ver.outputs.catchup == 'true') && steps.ver.outputs.stage != 'alpha'
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          if [ -z "$CF_API_TOKEN" ]; then
+            echo "::error::Secret CF_API_TOKEN fehlt (Repo > Settings > Secrets and variables > Actions). Ohne Token kein CurseForge-Upload."
+            exit 1
+          fi
+          echo "CF_API_TOKEN ist gesetzt."
 
       - name: Tag setzen
         if: steps.ver.outputs.new == 'true'
         env:
           VERSION: ${{ steps.ver.outputs.version }}
+          TAGGED: ${{ steps.ver.outputs.tagged }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "$TAGGED" = "true" ]; then
+            if [ "$(git rev-list -n1 "$VERSION")" = "$(git rev-parse HEAD)" ]; then
+              echo "Tag $VERSION steht schon auf HEAD."
+              exit 0
+            fi
+            # Tag ohne Release stammt von einem abgebrochenen Lauf: auf den aktuellen Stand
+            # umsetzen, damit der Packager die Version am HEAD erkennt.
+            echo "Tag $VERSION ohne Release gefunden, setze ihn auf HEAD um."
+            git tag -d "$VERSION"
+            git push origin ":refs/tags/$VERSION"
+          fi
           git tag -a "$VERSION" -m "Imbue $VERSION"
           git push origin "refs/tags/$VERSION"
 
+      # Der Packager läuft bewusst nicht als Action: Unter GitHub Actions bricht er bei einem
+      # Branch-Push ab, sobald HEAD einen Tag trägt („Found future tag“), und wartet auf einen
+      # eigenen Tag-Lauf. Den gibt es hier nicht, weil mit GITHUB_TOKEN gepushte Tags keinen
+      # Workflow auslösen. Darum release.sh (Stand v2) direkt und ohne GITHUB_ACTIONS starten.
+      - name: Auf den Tag wechseln (Nachholen)
+        if: steps.ver.outputs.catchup == 'true'
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: git checkout --detach "refs/tags/$VERSION"
+
       - name: Paket bauen (und bei Beta/Release nach CurseForge laden)
-        if: steps.ver.outputs.new == 'true'
-        uses: BigWigsMods/packager@v2
+        if: steps.ver.outputs.new == 'true' || steps.ver.outputs.catchup == 'true'
         env:
           # Alpha geht nicht nach CurseForge: ohne Token lädt der Packager nichts hoch.
           CF_API_TOKEN: ${{ steps.ver.outputs.stage != 'alpha' && secrets.CF_API_TOKEN || '' }}
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/BigWigsMods/packager/v2/release.sh -o "$RUNNER_TEMP/release.sh"
+          env -u GITHUB_ACTIONS bash "$RUNNER_TEMP/release.sh"
+          ls -la .release
 
       - name: Release-Notizen aus CHANGELOG.md
         if: steps.ver.outputs.new == 'true'
