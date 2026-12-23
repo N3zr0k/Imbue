@@ -201,26 +201,71 @@ end
 -- Werte aus der Fertigkeitenliste (GetSkillLineInfo), gesucht über den Namen.
 local LOCKPICKING_SKILL = 633
 
+-- Letzter gefundener Wert je Charakter: Die Fertigkeitenliste enthält Schlossknacken nur, wenn
+-- dessen Überschrift aufgeklappt ist (Tooltip zeigte im Spiel keinen Wert, Sven 2026-12-20).
+local function Remember(name, rank, maxRank, modifier)
+	local data = PickPocket:CharData()
+	data.lockSkill = { rank = rank, max = maxRank, mod = modifier, ts = time() }
+	return name, rank, maxRank, modifier
+end
+
 local function LockpickInfo()
 	if C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoBySkillLineID then
 		local ok, info = pcall(C_TradeSkillUI.GetProfessionInfoBySkillLineID, LOCKPICKING_SKILL)
 		if ok and type(info) == "table" and (info.maxSkillLevel or 0) > 0 then
-			return info.professionName or L["Lockpicking"], info.skillLevel or 0, info.maxSkillLevel, info.skillModifier or 0
+			return Remember(info.professionName or L["Lockpicking"], info.skillLevel or 0, info.maxSkillLevel, info.skillModifier or 0)
 		end
 	end
-	if not (GetNumSkillLines and GetSkillLineInfo) then return end
-	local wanted = L["Lockpicking"]
-	for i = 1, GetNumSkillLines() do
-		local name, header, _, rank, _, modifier, maxRank = GetSkillLineInfo(i)
-		if not header and name == wanted then return name, rank or 0, maxRank or 0, modifier or 0 end
+	if GetNumSkillLines and GetSkillLineInfo then
+		local wanted = L["Lockpicking"]
+		for i = 1, GetNumSkillLines() do
+			local name, header, _, rank, _, modifier, maxRank = GetSkillLineInfo(i)
+			if not header and name == wanted then return Remember(name, rank or 0, maxRank or 0, modifier or 0) end
+		end
 	end
+	local last = PickPocket:CharData().lockSkill
+	if last then return L["Lockpicking"], last.rank or 0, last.max or 0, last.mod or 0, true end
 end
+
+-- Für /imbue debug: was die einzelnen Quellen liefern.
+function PickPocket.LockpickSources()
+	local out = {}
+	if C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoBySkillLineID then
+		local ok, info = pcall(C_TradeSkillUI.GetProfessionInfoBySkillLineID, LOCKPICKING_SKILL)
+		out[#out + 1] = ok and type(info) == "table" and ("TradeSkillUI %s/%s"):format(tostring(info.skillLevel), tostring(info.maxSkillLevel)) or "TradeSkillUI -"
+	end
+	local lines, found = GetNumSkillLines and GetNumSkillLines() or 0, "-"
+	for i = 1, lines do
+		local name, header, expanded, rank = GetSkillLineInfo(i)
+		if header and not expanded then found = found == "-" and ("zu: " .. tostring(name)) or (found .. ", " .. tostring(name)) end
+		if not header and name == L["Lockpicking"] then found = "gefunden " .. tostring(rank); break end
+	end
+	out[#out + 1] = ("Fertigkeiten %d Zeilen, %s"):format(lines, found)
+	local last = PickPocket:CharData().lockSkill
+	out[#out + 1] = last and ("gemerkt %d"):format(last.rank or 0) or "gemerkt -"
+	return table.concat(out, "; ")
+end
+
+-- Auch für die Schätzung der Truhen-Stufe (JunkboxMap.lua).
+PickPocket.LockpickInfo = LockpickInfo
 
 local LOCK_TINT = { 0.72, 0.82, 0.98 }
 
-local function UpdateLockpickBar(bar)
+-- Nach /reload liefert Forever die Werte erst, wenn das Berufsfenster seine Daten geladen hat
+-- (Leiste fehlte bis zum Reiterwechsel, Sven 2026-12-20). Darum kurz nachfassen.
+local RETRY_TRIES, RETRY_DELAY = 6, 0.5
+
+local function UpdateLockpickBar(bar, retry)
 	if not bar then return end
-	local name, rank, maxRank, modifier = LockpickInfo()
+	local name, rank, maxRank, modifier, remembered = LockpickInfo()
+	retry = retry or 0
+	if (not name or remembered) and retry < RETRY_TRIES and not bar.retryPending then
+		bar.retryPending = true
+		C_Timer.After(RETRY_DELAY, function()
+			bar.retryPending = nil
+			if bar:GetParent() and bar:GetParent():IsShown() then UpdateLockpickBar(bar, retry + 1) end
+		end)
+	end
 	if not (name and maxRank and maxRank > 0) then
 		bar:Hide()
 		return
@@ -291,6 +336,10 @@ local function CreateLockpickBar(page, pf)
 	bar:Hide()
 	page:RegisterEvent("SKILL_LINES_CHANGED")
 	page:RegisterEvent("PLAYER_REGEN_ENABLED")
+	-- Berufsdaten kommen nach /reload verzögert; nicht jeder Client kennt alle Ereignisse.
+	for _, event in ipairs({ "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "TRADE_SKILL_SHOW" }) do
+		pcall(page.RegisterEvent, page, event)
+	end
 	page:SetScript("OnEvent", function(self, event)
 		if event == "PLAYER_REGEN_ENABLED" then
 			PickPocket:AfterCombat()

@@ -35,11 +35,10 @@ Stand 0.1.103-alpha.1. Die API ist bis 1.0 nicht stabil.
 | `Imbue:GetModule("ComboPoints"):SetLivePoints(points)` | Live-Vorschau: echte Kombopunkte-Anzeige zeigt `points`; `nil` beendet |
 | AceGUI-Widget `ImbueSnapSlider` | Schieberegler mit Rasterpunkten; `dialogControl = "ImbueSnapSlider"`, `arg = { snap = { ... } }` |
 | AceGUI-Widget `ImbuePreview` | Vorschau als `dialogControl` einer `description`; Name = Szene `cc`, `combo` oder `weapons` |
-| `Imbue.UnitFramePreview.New(parent, unit, opts)` | Vorschau-Fläche für ein Unit-Frame (`"player"`, `"target"`): `stage:Refresh(extra)` kopiert das echte Frame (Blizzard oder Addon) und füllt es mit erfundenen Werten; `stage.k`, `stage.root`, `stage.info`. `opts`: `caption`, `skip`, `skipName`, `maxWidth`, `maxHeight`, `values` (`{ health, power }`, `false` = nicht füllen), `portrait` (Einheit oder `false`) |
-| `Imbue.UnitFramePreview.Copy(owner, root, opts)` | Dasselbe für eine eigene Fläche (`owner.copy` = Leinwand, `owner.fake` = Tabelle); `root = nil` zeichnet das gespeicherte Abbild. Gibt `info { health, power, portrait (Beschreibungen in Leinwand-Pixeln), fills, k, name, live, snapshot }` (snapshot = gezeichnetes Abbild, reine Werte) |
-| `Imbue.UnitFramePreview.FillBar(owner, desc, kind, value)` / `.PlacePortrait(owner, desc, tex, unit)` | Einzelne Teile: Balken füllen, Porträt an die Stelle des echten legen |
-| `Imbue.UnitFramePreview.IsDead(unit)` | Tote Einheiten werden nicht gemerkt |
-| `Imbue.UnitFramePreview.Capture(unit, opts)` / `.GetSnapshot(unit)` | Abbild eines Unit-Frames im Hintergrund aufnehmen bzw. lesen (`ImbueDB.global.unitFrames[unit]`, nur reine Werte) |
+| `Imbue.UnitFramePreview.New(parent, unit, opts)` | Feste Attrappe eines Unit-Frames (`"player"`, `"target"`) im Blizzard-Classic-Aussehen mit erfundenen Werten. `frame:Refresh()` übernimmt die Bildschirmgröße des echten Frames (Blizzard oder Addon) und füllt neu; `frame.k` (Skalierung), `frame.body` (skalierter Körper, Anker für eigene Teile), `frame.health`/`.mana` (StatusBars), `frame.portrait`, `frame.anchor` (Kombopunkte-Lage), `frame.geometry`, `frame:SetPortraitUnit(unit)`. `opts`: `caption`, `values` (`{ health, power }`), `portrait` (Einheit oder `false`) |
+| `Imbue.UnitFramePreview.Measure(unit)` | Maße des echten Frames: `{ version, scale, w, h, name }` (UIParent-Einheiten, `scale` = Bildschirmbreite / 232) oder `nil`; nur lesend |
+| `Imbue.UnitFramePreview.Capture(unit)` / `.GetGeometry(unit)` | Maße messen und merken bzw. lesen (`ImbueDB.global.unitFrames[unit]`, nur reine Werte) |
+| `Imbue.UnitFramePreview.IsDead(unit)` | Tote Einheiten werden nicht ausgemessen |
 | `Imbue.UnitFramePreview.VALUES` | Erfundene Werte je Einheit (Spieler 100 %/100 %, Ziel 72 %/60 %) |
 | AceGUI-Widget `ImbueOverview` | Teile der Übersicht als `dialogControl` einer `description`; `name` = `"header"`, `"module:<Seite>"`, `"general"` oder `"commands"` |
 | AceGUI-Widgets `ImbueSlider` / `ImbueSnapSlider` | Blizzards Regler aus dem Optionsmenü (`MinimalSliderWithSteppersTemplate`) als `dialogControl` einer `range`-Option; `ImbueSnapSlider` mit `arg = { snap = { ... } }` für Rasterpunkte. Ohne die Vorlage: AceGUI-Regler |
@@ -47,7 +46,7 @@ Stand 0.1.103-alpha.1. Die API ist bis 1.0 nicht stabil.
 | `Imbue:GetModule("ComboPoints"):CreatePreview(parent)` / `:ShowPreview(frame, anchor, points)` | Kombopunkte für die Vorschau |
 | `Imbue:GetModule("CrowdControl"):CreatePreviewBar(parent, onPlate)` / `:ApplyPreviewBar(overlay, bar, control, full)` | Kontrollbalken für die Vorschau |
 | `Imbue:GetModule("CrowdControl"):FlashPreviewButton(button)` | Proc-Leuchten an einem beliebigen Knopf |
-| `Imbue:GetModule("Weapons").db()` | Giftauswahl je Hand (`mainHand`, `offHand`), Lage (`point`, `scale`, `locked`) und Warnungen (`warnMinutes`, `warnPulse`, `warnScreen`, `warnChat`) |
+| `Imbue:GetModule("Weapons").db()` | Giftauswahl je Hand (`mainHand`, `offHand`), Lage (`point`, `scale`, `locked`) und Warnungen (`warnSeconds`, `warnPulse`, `warnScreen`, `warnChat`) |
 | `Imbue:GetModule("Weapons"):Select(hand, key)` | Gift für `"mainHand"`/`"offHand"` wählen (`instant`, `deadly`, `crippling`, `mind`, `wound`); im Kampf gilt es danach |
 | `Imbue:GetModule("Weapons"):RefreshButtons()` | Waffenknöpfe neu berechnen (Vorrat, Rang, sichere Attribute) |
 | `Imbue:GetModule("Weapons").BestItem(items)` | Höchster benutzbarer Rang aus den Taschen und Gesamtvorrat einer Item-Liste |
@@ -57,6 +56,10 @@ Stand 0.1.103-alpha.1. Die API ist bis 1.0 nicht stabil.
 | `Imbue:GetModule("PickPocket"):GetStats(scope[, sources])` | Werte für `"session"`, `"char"` oder `"account"`; `sources` = `"pickpocket"` (Standard), `"lockpick"` oder eine Liste beider (zusammengezählt): `attempts, success, empty, detected, failed, money, items, itemValue, boxes, stealth, since` und die Tabellen `loot`, `mobs`, `zones` (`{ n, v }`) |
 | `Imbue:GetModule("PickPocket"):GetCharacters()` / `:GetLog()` | Charaktere mit Werten (Konto-Ansicht) bzw. dauerhafter Verlauf des Charakters (neueste zuerst; `ts`, `mob`, `zone`, `result`, `money`, `loot`, `quality`) |
 | `Imbue:GetModule("PickPocket"):Reset(scope)` | `"session"`, `"char"` oder `"all"` (alle Charaktere) zurücksetzen |
+| `Imbue:GetModule("PickPocket"):UpdateBoxPins()` / `:ClearBoxSpots()` | Truhen-Punkte (Minimap, Weltkarte) neu setzen bzw. alle Truhen löschen. Daten: `ImbueDB.global.pickPocket.boxSpots[uiMapID]` = Liste `{ kind = "chest", objectID, x, y, name, zone, n, boxes = { [itemID] = Anzahl }, ts }` (Koordinaten 0–1) |
+| `ImbueDB.global.pickPocket.chestIDs[objectID]` | Gelernte Truhen-Objekt-IDs (Name oder `true`): aus geknackten Truhen in der Welt und aus Truhen mit Kassette |
+| `ImbueDB.global.pickPocket.chestSkill[objectID]` | Geschätzte Schlossknacken-Stufe `{ lo, hi }` (`hi` nil = nach oben offen), aus der Tooltipfarbe von „Verschlossen“ und dem eigenen Wert |
+| `ImbueDB.global.pickPocket.npcBoxes[npcID]` | Bestohlene NPCs (ohne Karte): `{ name, steals, ts, boxes = { [itemID] = Anzahl }, spots = { { map, x, y, n, boxes, ts } } }`, höchstens 30 Orte je NPC |
 | `Imbue:GetModule("PickPocket"):ToggleMainWindow(forceShow)` | Seite Taschendiebstahl im Berufsfenster öffnen/schließen (das eigene Imbue-Fenster gibt es nicht mehr) |
 | `Imbue:GetModule("PickPocket").OnChanged` | Wird nach jeder Buchung aufgerufen (Anzeigen aktualisieren) |
 | AceGUI-Widget `ImbuePickPocketPreview` | Vorschau des Statistikfensters; aktualisiert sich über `PickPocket:UpdatePreviews()` |

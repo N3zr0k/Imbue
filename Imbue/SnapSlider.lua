@@ -9,7 +9,7 @@ if ns.inactive then return end -- Nicht-Schurke, siehe Core.lua
 local AceGUI = LibStub and LibStub("AceGUI-3.0", true)
 if not AceGUI then return end
 
-local Type, Version = "ImbueSnapSlider", 2
+local Type, Version = "ImbueSnapSlider", 3
 local base = AceGUI.WidgetRegistry and AceGUI.WidgetRegistry["Slider"]
 if not base then return end
 
@@ -117,6 +117,10 @@ local function FormatValue(widget, value)
 	if widget.isPercent then
 		return string.format("%d %%", math.floor(value * 100 + 0.5))
 	end
+	if widget.isTime then
+		local s = math.floor(value + 0.5)
+		return string.format("%d:%02d", math.floor(s / 60), s % 60)
+	end
 	local step = widget.step or 1
 	if step >= 1 then return tostring(math.floor(value + 0.5)) end
 	return string.format("%.2f", value)
@@ -177,7 +181,7 @@ local blizzardMethods = {
 		self.label:SetText("")
 	end,
 	OnRelease = function(self)
-		self.snaps = nil
+		self.snaps, self.isTime = nil, nil
 	end,
 	SetLabel = function(self, text)
 		self.label:SetText(text or "")
@@ -210,6 +214,12 @@ local blizzardMethods = {
 	end,
 	SetCustomData = function(self, data)
 		self.snaps = type(data) == "table" and type(data.snap) == "table" and data.snap or nil
+		-- arg = { time = true }: Sekundenwert als m:ss anzeigen.
+		local isTime = type(data) == "table" and data.time and true or nil
+		if isTime ~= self.isTime then
+			self.isTime = isTime
+			if self.min then BlizzardInit(self) end
+		end
 		BlizzardTicks(self)
 	end,
 	OnWidthSet = function(self)

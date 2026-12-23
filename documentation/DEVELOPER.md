@@ -7,7 +7,7 @@ Imbue/                Spiel-Addon (wird nach Interface/AddOns kopiert)
   Imbue.toc           Metadaten, einzige Quelle für Version und Autor
   Imbue.xml           einzige Ladedatei der TOC
   Libs.xml            lädt alle Libraries
-  Libs/               Ace3 (r1403, nur genutzte Module), LibDataBroker-1.1, DRList-1.0 (r82) – nicht bearbeiten
+  Libs/               Ace3 (r1403, nur genutzte Module), LibDataBroker-1.1, DRList-1.0 (r82), HereBeDragons-2.0 (MINOR 35, Pins MINOR 17), Krowi_WorldMapButtons-1.4 (1.4.12, MINOR 11) – nicht bearbeiten
   Locales/            enUS.lua (Standard/Fallback), deDE.lua
   Core.lua            Addon-Objekt, SavedVariables, Helfer
   Options.lua         AceConfig-Baum: Übersicht, eine Seite je Modul (Imbue.optionPages), Profile
@@ -20,9 +20,9 @@ Imbue/                Spiel-Addon (wird nach Interface/AddOns kopiert)
                       NamePlateUnitFrameMixin:UpdateAnchors (Classic-Rahmen/Stufe oder moderner Balken, drei Namenslagen).
                       Nur lesen, nie Blizzard-Funktionen mit Schreibzugriff aufrufen. Rückfälle: Abbild (Snapshot) eines
                       sichtbaren Namensschilds, sonst Schätzung.
-                      Zielfenster/Spielerfenster: Kopie (CopyFrame) des Frames aus Imbue:FindUnitFrame(unit); Teile über
-                      Schlüssel (Blizzard, oUF Health/Power/Portrait/Name) oder die breitesten StatusBars. Ohne Ziel bleibt
-                      die letzte Kopie; ohne jede Kopie der eigene Classic-Nachbau.
+                      Zielfenster/Spielerfenster: feste Attrappe im Classic-Aussehen (UnitFramePreview.New, Maße aus
+                      TargetFrame.xml/PlayerFrame.xml). Vom echten Frame (Imbue:FindUnitFrame) wird nur die Bildschirmbreite
+                      übernommen (Skalierung k); ohne Ziel gelten die gemerkten Maße. Keine Kopie mehr (war instabil).
                       Kein echtes Blizzard-Namensschild (NamePlatePreviewMixin) nachbauen: aus Addon-Code „tainted“,
                       Lebenspunkte sind dann Secret-Werte und TextStatusBar wirft (0.1.45).
   Commands.lua        Slash-Befehle
@@ -38,6 +38,8 @@ Imbue/                Spiel-Addon (wird nach Interface/AddOns kopiert)
     PickPocketOptionsUI.lua  AceGUI-Widgets der Optionsseite: ImbuePickPocketPreview, ImbuePPColumn
     PickPocketProfessions.lua  Seite + Reiter Taschendiebstahl im Berufsfenster (ProfessionsFrame), Schlossknacken-Leiste, Öffnen per Minimap
     PickPocketMinimap.lua  eigenes Minimap-Symbol + LDB-Starter
+    JunkboxData.lua   mitgelieferte Truhen-Fundorte ns.KnownChests { objectID, mapID, x%, y% } + ns.KnownChestNames
+    JunkboxMap.lua    Truhen in der Welt nur per ID: GameObject-Beute (Objekt-ID aus GetLootSourceInfo) mit Kassette aus BOXES (Item-IDs) oder mit gelernter Objekt-ID (chestIDs, gelernt nach Schloss knacken an Weltobjekt, Hook PickPocket:OnWorldLockPicked; Tooltip-Zeile „Schloss knacken“ aus LOCK_SKILL[objectID] oder geschätzt in chestSkill aus der Farbe von „Verschlossen“ im GameTooltip, PickPocket.LockpickInfo aus PickPocketProfessions.lua) → ImbueDB.global.pickPocket.boxSpots[mapID], Punkte auf Minimap und Weltkarte über HereBeDragons-Pins; Taschendiebstahl je NPC-ID mit Koordinaten → npcBoxes (keine Karte)
     Stealth.lua       Schleichen: setzt Charakterhervorhebung (findYourselfMode*, findYourselfAnywhere) und Silhouette (occludedSilhouettePlayer) per CVar nur im Schleichen; Ausgangswerte in ImbueDB char.stealthSaved, gesicherte CVars im Kampf erst nach PLAYER_REGEN_ENABLED
     CrowdControl.lua  Restdauer von Kontrolleffekten am Lebensbalken; Erkennung aus Dotty (Auren, eigene Casts), Kategorien aus DRList-1.0
   Media/              selbst gezeichnete Icons (TGA); Kombopunkte nutzen bewusst die Blizzard-Grafik aus dem Client
@@ -51,7 +53,7 @@ Ladereihenfolge: `Imbue.toc → Imbue.xml → Libs.xml → Locales/Locales.xml �
 
 1. Datei unter `Modules/` anlegen und in `Modules/Modules.xml` eintragen.
 2. Profil-Defaults beim Laden in `Imbue.defaults.profile.<name>` setzen (vor `OnInitialize`).
-3. Optionen als Gruppe in `Imbue.optionPages.<name>` eintragen; sie erscheint als Unterpunkt unter „Imbue“ in der Blizzard-Optionsliste (im Ace-Fenster als Baum); `hidden` wird beim Laden ausgewertet. `arg = { status = fn, summary = fn }` liefert Status und Kurztext für die Übersicht (AceConfig erlaubt keine eigenen Schlüssel). Eine Vorschau oben auf der Seite: `description` mit `dialogControl = "ImbuePreview"`. Zwei Spalten (Kombopunkte): je eine `inline`-Gruppe mit einem `description`-Eintrag `dialogControl = "ImbueColumn"` als erstem Eintrag; das Widget setzt beim Einhängen die Gruppe auf halbe Breite, weil AceConfigDialog Inline-Gruppen sonst immer voll breit legt. Die Vorschau `combo` darüber legt Spielerfenster und Namensschild auf die Mitten der beiden Hälften. In Optionstexten nie „Retail“ (Svens Vorgabe). Spieler- oder Zielfenster in einer Vorschau immer über `Imbue.UnitFramePreview` (Svens Vorgabe: überall gleich, mit erfundenen Werten), nie eigene Kopierlogik. Das Abbild (`ImbueDB.global.unitFrames`) darf nur reine Werte enthalten, keine Frames oder Texturen. Jede `range`-Option bekommt `dialogControl = "ImbueSlider"` (oder `"ImbueSnapSlider"` mit Rasterpunkten), damit sie aussieht wie Blizzards Regler (Svens Vorgabe).
+3. Optionen als Gruppe in `Imbue.optionPages.<name>` eintragen; sie erscheint als Unterpunkt unter „Imbue“ in der Blizzard-Optionsliste (im Ace-Fenster als Baum); `hidden` wird beim Laden ausgewertet. `arg = { status = fn, summary = fn }` liefert Status und Kurztext für die Übersicht (AceConfig erlaubt keine eigenen Schlüssel). Eine Vorschau oben auf der Seite: `description` mit `dialogControl = "ImbuePreview"`. Zwei Spalten (Kombopunkte): je eine `inline`-Gruppe mit einem `description`-Eintrag `dialogControl = "ImbueColumn"` als erstem Eintrag; das Widget setzt beim Einhängen die Gruppe auf halbe Breite, weil AceConfigDialog Inline-Gruppen sonst immer voll breit legt. Die Vorschau `combo` darüber legt Spielerfenster und Namensschild auf die Mitten der beiden Hälften. In Optionstexten nie „Retail“ (Svens Vorgabe). Spieler- oder Zielfenster in einer Vorschau immer über `Imbue.UnitFramePreview` (Svens Vorgabe: überall gleich, mit erfundenen Werten), nie eigene Nachbauten oder Kopien. Die gemerkten Maße (`ImbueDB.global.unitFrames`) dürfen nur reine Werte enthalten, keine Frames oder Texturen. Jede `range`-Option bekommt `dialogControl = "ImbueSlider"` (oder `"ImbueSnapSlider"` mit Rasterpunkten), damit sie aussieht wie Blizzards Regler (Svens Vorgabe).
 4. Auf `OnProfileChanged`/`OnProfileCopied`/`OnProfileReset` von `Imbue.db` reagieren.
 5. Events, deren Existenz im Forever-Client unsicher ist, per `pcall(frame.RegisterEvent, …)` registrieren.
 
@@ -105,6 +107,6 @@ Veröffentlicht wird über GitHub Actions (`.github/workflows/release.yml`), ges
 | --- | --- | --- |
 | `x.y.z-alpha.N` | Prerelease | kein Upload |
 | `x.y.z-beta.N` | normales Release, Titel „(Beta)“ | Beta |
-| `x.y.z` | normales Release | Release |
+| `x.y.z` oder `x.y.z-release.N` | normales Release | Release |
 
 Fehlt das Secret, bricht der Lauf bei Beta und Release ab. Ein ausgefallener Upload lässt sich unter Actions › CI › Run workflow mit „curseforge_nachholen“ nachholen. Der CurseForge-Upload braucht das Repo-Secret `CF_API_TOKEN` (Token von https://authors.curseforge.com/#/settings/api-tokens). Projekt-ID und Spielversion liest der Packager aus der TOC (`X-Curse-Project-ID`, `## Interface`). Die Release-Notizen auf GitHub sind die CHANGELOG-Abschnitte der aktuellen Minor-Linie; CurseForge zeigt die ganze `CHANGELOG.md`.

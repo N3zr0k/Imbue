@@ -3,8 +3,9 @@
 ## Notes: Apply weapon imbues (poisons, sharpening stones, weightstones, oils, shaman imbues) with one click.
 ## Notes-deDE: Waffenverzauberungen (Gifte, Wetzsteine, Gewichtssteine, Öle, Schamanen-Imbues) mit einem Klick auflegen.
 ## Author: N3zr0k
-## Version: 0.2.14-beta.2
+## Version: 0.3.0-release.1
 ## SavedVariables: ImbueDB
+## OptionalDeps: GatherMate2
 ## X-License: MIT
 ## X-Website: https://github.com/
 ## X-Curse-Project-ID: 1765456

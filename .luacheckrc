@@ -28,6 +28,7 @@ read_globals = {
 	"TextureKitConstants", "PortraitFrameMixin", "SecureActionButtonMixin", "RegisterStateDriver", "UnregisterStateDriver",
 	"UIErrorsFrame", "RaidWarningFrame", "RaidNotice_AddMessage", "IsAltKeyDown", "GetMouseFocus", "GetMouseFoci",
 	"bit", "WorldFrame", "UnitIsTapDenied", "UnitIsDeadOrGhost", "SetCVar", "STANDARD_TEXT_FONT",
-	"GetItemInfoInstant", "GetItemCount", "GetInventoryItemTexture", "GetInventoryItemID",
+	"GetItemInfoInstant", "strsplit", "TradeFrame", "WorldMapFrame", "PlaySound", "SOUNDKIT", "GameTooltip_Hide", "ChatFontNormal", "C_Map", "GetItemCount", "GetInventoryItemTexture", "GetInventoryItemID",
+	"UnitPowerType", "PowerBarColor",
 }
 

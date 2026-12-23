@@ -1,5 +1,17 @@
 # Bugfixes
 
+## 0.2.32-beta.1
+- GatherMate2-Truhen kamen nach dem Ausschalten der Imbue-Truhen nicht zurück (Sven): Imbue schaltete sie erst wieder ein, wenn Minimap UND Weltkarte aus waren. Jetzt hängt es an der Weltkarte (Imbue-Knopf an der Karte).
+
+## 0.2.30-beta.1
+- Truhensymbol auf der Karte wechselte bei Mouseover nicht auf das Hover-Symbol (Sven): Die Hover-Haken wurden vor dem Tooltip-Skript gesetzt und von diesem überschrieben.
+
+## 0.2.29-beta.1
+- Lua-Fehler beim Laden in 0.2.28-beta.1 (PickPocket.lua:53, „db“ nil, Sven): Der Imbue-Knopf an der Weltkarte las seine Einstellung schon beim Laden der Datei, bevor die Datenbank bereitstand. Er wartet jetzt darauf.
+
+## 0.2.25-beta.1
+- Schlossknacken-Leiste auf der Taschendiebstahl-Seite fehlte nach /reload, bis ein anderer Reiter geöffnet wurde (Sven): Forever liefert die Fertigkeit erst, wenn das Berufsfenster seine Daten geladen hat. Die Leiste fasst jetzt kurz nach (bis 3 s), reagiert auf die Berufsdaten-Ereignisse und zeigt bis dahin den zuletzt gemerkten Wert.
+
 ## 0.2.14-beta.1
 - Porträt im Zielfenster der Vorschau blieb eckig: Preview.lua rief RoundMask auf, bevor die lokale Funktion definiert war; der Aufruf ging ins Leere. Jetzt vorwärts deklariert, das Porträt ist rund maskiert wie das Symbol.
 

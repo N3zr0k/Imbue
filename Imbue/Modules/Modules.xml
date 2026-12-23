@@ -12,6 +12,10 @@
 	<Script file="PickPocketOptionsUI.lua"/>
 	<Script file="PickPocketProfessions.lua"/>
 	<Script file="PickPocketMinimap.lua"/>
+	<!-- Fundorte der Schließkassetten aus dem Taschendiebstahl als Punkte auf der Minimap. -->
+	<!-- Mitgelieferte Truhen-Fundorte; vor JunkboxMap.lua. -->
+	<Script file="JunkboxData.lua"/>
+	<Script file="JunkboxMap.lua"/>
 	<!-- Rangleiste im Berufsfenster: Gifte mit Angeln-Füllung in Giftgrün. -->
 	<Script file="PoisonRankBar.lua"/>
 	<!-- Charakterhervorhebung/Silhouette nur beim Schleichen (CVars). -->

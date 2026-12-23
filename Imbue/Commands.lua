@@ -22,6 +22,14 @@ local commands = {
 			if cc and cc.TestFlash then cc:TestFlash() end
 		end,
 	},
+	coords = {
+		order = 3.7,
+		help = "CMD_COORDS",
+		run = function()
+			local pp = Imbue:GetModule("PickPocket", true)
+			if pp and pp.ShowCoordsExport then pp:ShowCoordsExport() end
+		end,
+	},
 	help = {
 		order = 4,
 		help = "CMD_HELP",

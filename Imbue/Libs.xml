@@ -14,4 +14,9 @@
 	<Script file="Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua"/>
 	<!-- DRList-1.0 (MIT, wardz): ordnet Kontrolleffekt-Zauber ihrer Kategorie zu. -->
 	<Include file="Libs\DRList-1.0\DRList-1.0.xml"/>
+	<!-- HereBeDragons-2.0 (BSD, Nevcairiel): Kartenposition und Minimap-Punkte (Fundorte der Schließkassetten). -->
+	<Script file="Libs\HereBeDragons-2.0\HereBeDragons-2.0.lua"/>
+	<Script file="Libs\HereBeDragons-2.0\HereBeDragons-Pins-2.0.lua"/>
+	<!-- Krowi_WorldMapButtons-1.4 (BSD-3, Krowi), 1.4.12: Knopfleiste an der Weltkarte (Truhen ein/aus). -->
+	<Script file="Libs\Krowi_WorldMapButtons\Krowi_WorldMapButtons.lua"/>
 </Ui>

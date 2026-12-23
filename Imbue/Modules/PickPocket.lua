@@ -41,9 +41,13 @@ Imbue.defaults.profile.pickPocket = {
 	-- Filter oben rechts auf der Seite im Berufsfenster (Mehrfachauswahl).
 	sources = { pickpocket = true, lockpick = true },
 	minimap = { hide = false, angle = 200 },
+	-- Truhen in der Welt als Punkte auf Minimap und Weltkarte (Sven 2026-12-19), je abschaltbar.
+	boxMap = true,
+	boxWorldMap = true,
 }
 -- Konto-Werte liegen global, damit die Summe über alle Charaktere ohne Login je Charakter klappt.
-Imbue.defaults.global.pickPocket = { chars = {}, robbed = {} }
+-- boxSpots: Truhen in der Welt je Karte; npcBoxes: gestohlene Kassetten je NPC-ID. Beides kontoweit.
+Imbue.defaults.global.pickPocket = { chars = {}, robbed = {}, boxSpots = {}, npcBoxes = {} }
 
 local function db()
 	return Imbue.db.profile.pickPocket
@@ -52,6 +56,7 @@ PickPocket.db = db
 
 local IsRogue, Safe = Imbue.IsRogue, Imbue.Safe
 PickPocket.IsRogue = IsRogue
+PickPocket.JUNKBOXES = JUNKBOXES
 
 -- Zahlen und Geld --------------------------------------------------------------
 
@@ -473,6 +478,8 @@ end
 
 function PickPocket:StartAttempt(mob, guid)
 	self.pending = { mob = mob, guid = guid, zone = GetRealZoneText and GetRealZoneText() or "", at = GetTime(), money = 0, items = {} }
+	-- Position beim Zauber: Taschendiebstahl reicht nur wenige Meter, also praktisch der Ort des NPCs.
+	if self.PlayerPos then self.pending.pos = self.PlayerPos() end
 	if self.pendingTimer then self.pendingTimer:Cancel() end
 	self.pendingTimer = C_Timer.NewTimer(PENDING_TIMEOUT, function()
 		local p = self.pending
@@ -605,6 +612,7 @@ function PickPocket:Record(p, result, text)
 		loot = loot or text, quality = theft.items[1] and theft.items[1].quality or nil,
 	}
 	table.insert(data.log, 1, entry)
+	if result == "success" and self.RememberBoxes then self:RememberBoxes(p, theft.items) end
 	self:Announce(theft, text)
 	self:Changed()
 	return entry
@@ -687,6 +695,8 @@ function PickPocket:LockLootSource()
 end
 
 function PickPocket:RecordLock(cast, result)
+	-- Geknackte Truhe in der Welt: JunkboxMap.lua lernt ihre Objekt-ID beim Öffnen.
+	if result == "success" and not cast.item and self.OnWorldLockPicked then self:OnWorldLockPicked(cast) end
 	local data = self:CharData()
 	local theft = { result = result, mob = cast.mob, zone = cast.zone, money = 0, items = {} }
 	AddTheft(data.lock.session, theft)
@@ -877,6 +887,7 @@ function PickPocket:OnEnable()
 	end
 	if not self.ticker then self.ticker = C_Timer.NewTicker(1, function() self:Tick() end) end
 	if self.OnChanged then self:OnChanged() end
+	if self.UpdateBoxPins then self:UpdateBoxPins() end
 end
 
 function PickPocket:OnDisable()
@@ -884,6 +895,7 @@ function PickPocket:OnDisable()
 	if self.ticker then self.ticker:Cancel(); self.ticker = nil end
 	self.pending, self.looting, self.lockCast = nil, nil, nil
 	if self.OnChanged then self:OnChanged() end
+	if self.UpdateBoxPins then self:UpdateBoxPins() end
 end
 
 function PickPocket:Refresh()
@@ -892,6 +904,7 @@ function PickPocket:Refresh()
 	if self.RestorePositions then self:RestorePositions() end
 	if self.OnChanged then self:OnChanged() end
 	if self.UpdateMinimap then self:UpdateMinimap() end
+	if self.UpdateBoxPins then self:UpdateBoxPins() end
 end
 
 -- Optionen ---------------------------------------------------------------------
@@ -960,6 +973,20 @@ Imbue.optionPages.pickPocket = {
 					set = function(_, value)
 						db().minimap.hide = not value
 						if PickPocket.UpdateMinimap then PickPocket:UpdateMinimap() end
+					end,
+				},
+				-- Ein Schalter für Minimap und Weltkarte (Sven 2026-12-21), wie der Knopf an der Karte.
+				boxMap = {
+					type = "toggle",
+					name = L["MAPBTN_TITLE"],
+					desc = L["PP_BOXMAP_DESC"],
+					width = "relative",
+					relWidth = 1,
+					order = 3,
+					get = function() return (db().boxMap or db().boxWorldMap) and true or false end,
+					set = function(_, value)
+						db().boxMap, db().boxWorldMap = value, value
+						PickPocket:Refresh()
 					end,
 				},
 			},
@@ -1038,6 +1065,16 @@ Imbue.optionPages.pickPocket = {
 				resetSession = ResetButton("session", "Reset session", 1),
 				resetChar = ResetButton("char", "Reset character", 2),
 				resetAll = ResetButton("all", "Delete all characters …", 3, true),
+				resetBoxes = {
+					type = "execute",
+					name = L["Delete chest spots …"],
+					desc = L["PP_BOXMAP_RESET_DESC"],
+					width = 0.95,
+					order = 3.5,
+					confirm = true,
+					confirmText = L["PP_BOXMAP_RESET_CONFIRM"],
+					func = function() if PickPocket.ClearBoxSpots then PickPocket:ClearBoxSpots() end end,
+				},
 				resetNote = { type = "description", name = "|cff9aa3ad" .. L["PP_RESET_NOTE"] .. "|r", order = 4 },
 			},
 		},

@@ -227,8 +227,18 @@ end
 
 -- Anzeige ---------------------------------------------------------------------------
 
+-- Warnmeldung mit ausgeschriebener Einheit (Sven: am Bildschirm muss klar sein, ob Sekunden oder Minuten).
+local function WarnTime(seconds)
+	if seconds >= 60 then
+		local m = math.ceil(seconds / 60)
+		return (m == 1 and L["WEAPONS_MINUTE"] or L["WEAPONS_MINUTES"]):format(m)
+	end
+	local s = math.max(1, math.floor(seconds))
+	return (s == 1 and L["WEAPONS_SECOND"] or L["WEAPONS_SECONDS"]):format(s)
+end
+
 local function Warn(hand, name, remaining)
-	local text = L["WEAPONS_WARN"]:format(hand == "mainHand" and L["Main hand"] or L["Off hand"], name, FormatTime(remaining))
+	local text = L["WEAPONS_WARN"]:format(hand == "mainHand" and L["Main hand"] or L["Off hand"], name, WarnTime(remaining))
 	if db().warnChat then Imbue:Print(text) end
 	if db().warnScreen then
 		if RaidNotice_AddMessage and RaidWarningFrame then
@@ -323,7 +333,7 @@ local function UpdateButton(hand)
 	if not icon then icon = GetInventoryItemTexture("player", s.slot) or 134400 end
 	-- Ohne passenden Stein bzw. ohne gelerntes Gift gibt es nichts zu zählen.
 	local countable = showStone and s.stoneKind ~= nil or not showStone and s.entry ~= nil
-	local low = remaining and remaining <= (db().warnMinutes or 5) * 60
+	local low = remaining and remaining <= (db().warnSeconds or 300)
 	if low then
 		-- Während gerade aufgelegt wird (bis 15 s), meldet der Client noch die alte Restzeit: keine Warnung.
 		local applying = pending[s.slot] and GetTime() - pending[s.slot].at < 15

@@ -49,7 +49,7 @@ Imbue.defaults.profile.weapons = {
 	scale = 1,
 	gap = nil,    -- Abstand zwischen den Knöpfen (px); nil = wie Blizzards Aktionsleiste
 	point = { "CENTER", "CENTER", 0, -160 },
-	warnMinutes = 5,
+	warnSeconds = 300, -- Warnschwelle in Sekunden (Sven: auch unter einer Minute einstellbar)
 	-- Warnarten bei wenig Restzeit; jede einzeln schaltbar (Sven: Chat, Bildschirm oder Pulsieren).
 	warnPulse = true,
 	warnScreen = true,
@@ -57,7 +57,12 @@ Imbue.defaults.profile.weapons = {
 }
 
 local function db()
-	return Imbue.db.profile.weapons
+	local w = Imbue.db.profile.weapons
+	-- Bis 0.2.34 stand die Schwelle in Minuten; alten Wert einmalig übernehmen.
+	if w.warnMinutes ~= nil then
+		w.warnSeconds, w.warnMinutes = w.warnMinutes * 60, nil
+	end
+	return w
 end
 Weapons.db = db
 
@@ -286,14 +291,16 @@ local args = {
 		end,
 	},
 	warnHeader = { type = "header", name = L["Warning when running low"], order = 6 },
-	warnMinutes = {
+	warnSeconds = {
 		type = "range",
 		dialogControl = "ImbueSlider", -- Blizzards Regler aus dem Optionsmenü
-		name = L["Warn at remaining time (minutes)"],
-		min = 1, max = 15, step = 1,
+		name = L["Warn at remaining time"],
+		desc = L["WEAPONS_WARNTIME_DESC"],
+		min = 5, max = 900, step = 5,
+		arg = { time = true }, -- Wert als m:ss statt roher Sekunden
 		order = 6.1,
-		get = function() return db().warnMinutes end,
-		set = function(_, value) db().warnMinutes = value end,
+		get = function() return db().warnSeconds end,
+		set = function(_, value) db().warnSeconds = value end,
 	},
 	warnPulse = Toggle("warnPulse", L["Pulse the frame"], L["WEAPONS_PULSE_DESC"], 6.2, RefreshButtons),
 	warnScreen = Toggle("warnScreen", L["Screen message"], L["WEAPONS_SCREEN_DESC"], 6.3),

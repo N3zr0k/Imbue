@@ -128,8 +128,7 @@ local function KeyedSkip(frame, patterns)
 	return false
 end
 
--- Zeichnen eines Abbild-Eintrags (item) auf die Leinwand. Einträge sind reine Werte (keine Frames),
--- so lassen sie sich als Abbild speichern und später ohne das echte Frame wieder zeichnen.
+-- Zeichnen eines Abbild-Eintrags (item) auf die Leinwand. Einträge sind reine Werte (keine Frames).
 local function DrawTexture(canvas, item, index)
 	local tex = canvas.textures[index]
 	local layerFrame = CanvasLevel(canvas, item.level)
@@ -176,23 +175,6 @@ local function DrawText(canvas, item, index)
 	fs:SetPoint("CENTER", canvas.host, "BOTTOMLEFT", item.cx, item.cy)
 	fs:SetShown(not item.hidden)
 	return fs
-end
-
--- Zeichnet ein gespeichertes Abbild (snapshot = { w, h, items }) auf die Leinwand.
-local function DrawSnapshot(canvas, snapshot)
-	ClearCanvas(canvas)
-	canvas.host:SetSize(snapshot.w, snapshot.h)
-	local nTex, nText = 0, 0
-	for _, item in ipairs(snapshot.items) do
-		if item.t == "tex" then
-			nTex = nTex + 1
-			DrawTexture(canvas, item, nTex)
-		elseif item.t == "text" then
-			nText = nText + 1
-			DrawText(canvas, item, nText)
-		end
-	end
-	return nTex > 0
 end
 
 local function Values(...)
@@ -590,7 +572,13 @@ local function PlaceAuras(plate, shift)
 	end
 end
 
--- Zielfenster (Classic-Grafik, Maße aus Blizzards TargetFrame.xml) ----------------
+-- Spieler- und Zielfenster: feste Blizzard-Attrappe ------------------------------
+-- Svens Vorgabe (2026-12-21): keine Kopie des echten Frames mehr (war nicht stabil: Ebenen,
+-- durchsichtige Flächen, gesperrte Werte), sondern ein vorgefertigtes Frame, das wie Blizzards
+-- Classic-Ziel- bzw. Spielerfenster aussieht (Maße aus TargetFrame.xml/PlayerFrame.xml, Grafiken
+-- aus dem Spiel). Von den echten Frames im Spiel – auch wenn ein Addon sie umgebaut hat – wird
+-- nur die Größe auf dem Bildschirm übernommen (Breite inkl. Skalierung). Stilvarianten für
+-- bekannte Addons (ReFrame …) können später als eigener Stil der Attrappe dazukommen.
 
 -- Restzeit wie im Modul (CrowdControl CreatePortrait/UpdatePortrait): eigener Frame genau über dem
 -- Porträt, Zahl mittig, Schriftgröße 42 % des Porträts (mindestens 14), THICKOUTLINE.
@@ -604,87 +592,235 @@ local function PlaceTime(tf, portrait, size)
 	end
 end
 
--- Vorwärtsdeklaration: RoundMask steht weiter unten bei den Porträt-Helfern, wird hier aber
--- schon gebraucht. Ohne sie war der Aufruf ein nil-Global und das Porträt blieb eckig.
-local RoundMask
+-- Runde Porträts: Symbol und Porträt über eine runde Maske, passend zum runden Uhr-Wischer.
+local PORTRAIT_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local function RoundMask(tex)
+	if not (tex and tex.AddMaskTexture) then return end
+	local parent = tex:GetParent()
+	local ok, mask = pcall(parent.CreateMaskTexture, parent)
+	if not ok or not mask then return end
+	pcall(mask.SetTexture, mask, PORTRAIT_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	mask:SetAllPoints(tex)
+	pcall(tex.AddMaskTexture, tex, mask)
+end
 
-local function CreateTargetFrame(parent)
-	local tf = CreateFrame("Frame", nil, parent)
-	tf:SetSize(232, 100)
-	tf.PlaceTime = PlaceTime
+local UnitFramePreview = {}
+Imbue.UnitFramePreview = UnitFramePreview
 
-	local portrait = tf:CreateTexture(nil, "BACKGROUND")
+UnitFramePreview.VALUES = {
+	player = { health = 1, power = 1 }, -- Svens Vorgabe: Spielerfenster voll
+	target = { health = 0.72, power = 0.6 },
+}
+
+local BASE_W, BASE_H = 232, 100
+local MIN_SCALE, MAX_SCALE = 0.6, 1.4 -- Grenzen, damit die Attrappe in die Vorschau passt
+local GEOMETRY_VERSION = 3 -- 3: nur Maße (bis 0.2.35 lag hier ein vollständiges Abbild)
+local FRAME_FILE = "Interface\\TargetingFrame\\UI-TargetingFrame"
+local NAME_BG_FILE = "Interface\\TargetingFrame\\UI-TargetingFrame-LevelBackground"
+
+-- Classic-Maße. Ziel: Porträt rechts, Balken links. Spieler: gespiegelt (Blizzard dreht dieselbe
+-- Rahmengrafik über die Texturkoordinaten um).
+local LAYOUTS = {
+	target = { corner = "TOPRIGHT", dir = -1, coords = { 0.09375, 1, 0, 0.78125 }, nameX = -50, levelX = 63, nameBg = true },
+	player = { corner = "TOPLEFT", dir = 1, coords = { 1, 0.09375, 0, 0.78125 }, nameX = 50, levelX = -63 },
+}
+
+-- Tote Einheiten nicht ausmessen: manche Addons verkleinern oder blenden ihr Fenster dann aus.
+function UnitFramePreview.IsDead(unit)
+	local ok, dead = pcall(UnitIsDeadOrGhost or UnitIsDead, unit)
+	if not ok or (issecretvalue and issecretvalue(dead)) then return false end
+	return dead and true or false
+end
+
+-- Maße des echten Frames (Blizzard oder Addon) in Einheiten von UIParent. Nur lesend.
+-- Rückgabe { version, scale, w, h, name } oder nil, wenn kein Frame zu sehen ist.
+function UnitFramePreview.Measure(unit)
+	local root = Imbue:FindUnitFrame(unit)
+	if not root then return nil end
+	local ok, w, h, eff = pcall(function() return root:GetWidth(), root:GetHeight(), root:GetEffectiveScale() end)
+	w, h, eff = Plain(w), Plain(h), Plain(eff)
+	local ui = UIParent and Plain(UIParent:GetEffectiveScale())
+	if not (ok and w and h and eff and ui and ui > 0 and w > 0 and h > 0) then return nil end
+	local rel = eff / ui
+	-- Die Breite trägt die Größe: Höhe und Form eines Addon-Fensters (ohne Porträt, flach) passen
+	-- nicht zum Blizzard-Bauplan, die Breite liest man auf dem Bildschirm als „so groß“.
+	return {
+		version = GEOMETRY_VERSION, scale = w * rel / BASE_W, w = w * rel, h = h * rel,
+		name = root.GetName and Plain(root:GetName()) or nil,
+	}
+end
+
+-- Gemerkte Maße (SavedVariables, alle Charaktere). Alte Abbilder (Version 2) werden verworfen.
+function UnitFramePreview.GetGeometry(unit)
+	local store = Imbue.db and Imbue.db.global.unitFrames
+	local geo = store and store[unit]
+	if type(geo) ~= "table" then return nil end
+	if geo.version ~= GEOMETRY_VERSION then store[unit] = nil return nil end
+	return geo
+end
+
+local function SaveGeometry(unit, geo)
+	if not Imbue.db then return end
+	Imbue.db.global.unitFrames = Imbue.db.global.unitFrames or {}
+	Imbue.db.global.unitFrames[unit] = geo
+end
+
+-- Misst das Frame jetzt (wenn es zu sehen ist) und merkt die Maße. Ohne Ziel kein Zielfenster:
+-- dann gelten die zuletzt gemerkten Maße.
+function UnitFramePreview.Capture(unit)
+	if unit == "target" and not (UnitExists and UnitExists("target")) then return UnitFramePreview.GetGeometry(unit) end
+	if UnitFramePreview.IsDead(unit) then return UnitFramePreview.GetGeometry(unit) end
+	local ok, geo = pcall(UnitFramePreview.Measure, unit)
+	if ok and geo then
+		SaveGeometry(unit, geo)
+		Imbue:Debug("Preview:", unit, "frame measured", tostring(geo.name), ("%.0fx%.0f scale %.2f"):format(geo.w, geo.h, geo.scale))
+		return geo
+	end
+	return UnitFramePreview.GetGeometry(unit)
+end
+
+local function PowerColor(unit)
+	if unit == "target" then return 0, 0, 1 end
+	local ok, _, token = pcall(UnitPowerType, unit)
+	local color = ok and token and PowerBarColor and PowerBarColor[token]
+	if color then return color.r, color.g, color.b end
+	return 1, 1, 0 -- Energie
+end
+
+-- Fertige Attrappe eines Unit-Frames: frame:Refresh() setzt Größe und Inhalt neu,
+-- frame.k = Skalierung (Vorschau-Pixel je Pixel des Blizzard-Frames), frame.health/.mana
+-- (StatusBars), frame.portrait (Textur), frame.geometry (übernommene Maße oder nil).
+-- opts: caption, values ({ health, power }), portrait (Einheit für das Porträt; Standard: Ziel,
+-- sonst du selbst).
+function UnitFramePreview.New(parent, unit, opts)
+	opts = opts or {}
+	local layout = LAYOUTS[unit] or LAYOUTS.player
+	local corner, dir = layout.corner, layout.dir
+	-- Außen ein unskaliertes Frame (Lage, Beschriftung, Größe = Bildschirmgröße), innen der
+	-- skalierte Körper mit Blizzards Maßen. So bleiben Offsets und Beschriftung unabhängig von k.
+	local outer = CreateFrame("Frame", nil, parent)
+	outer:SetSize(BASE_W, BASE_H)
+	outer.unit, outer.k = unit, 1
+	local f = CreateFrame("Frame", nil, outer)
+	f:SetSize(BASE_W, BASE_H)
+	f:SetPoint("CENTER")
+	outer.body = f
+
+	local portrait = f:CreateTexture(nil, "BACKGROUND", nil, 1)
 	portrait:SetSize(64, 64)
-	portrait:SetPoint("TOPRIGHT", tf, "TOPRIGHT", -42, -12)
-	tf.portrait = portrait
-	pcall(RoundMask, portrait)
+	portrait:SetPoint(corner, f, corner, 42 * dir, -12)
+	outer.portrait = portrait
 
-	local nameBg = tf:CreateTexture(nil, "BORDER")
-	nameBg:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-LevelBackground")
-	nameBg:SetSize(119, 19)
-	nameBg:SetPoint("TOPRIGHT", tf, "TOPRIGHT", -106, -22)
-	nameBg:SetVertexColor(1, 0, 0)
+	-- Dunkler Grund hinter Name und Balken wie Blizzards Frame-Hintergrund.
+	local back = f:CreateTexture(nil, "BACKGROUND")
+	back:SetColorTexture(0, 0, 0, 0.5)
+	back:SetSize(119, layout.nameBg and 23 or 41)
+	back:SetPoint(corner, f, corner, 106 * dir, layout.nameBg and -41 or -22)
 
-	local function Bar(y, r, g, b)
-		local bar = CreateFrame("StatusBar", nil, tf)
+	if layout.nameBg then
+		local nameBg = f:CreateTexture(nil, "BORDER")
+		nameBg:SetTexture(NAME_BG_FILE)
+		nameBg:SetSize(119, 19)
+		nameBg:SetPoint(corner, f, corner, 106 * dir, -22)
+		nameBg:SetVertexColor(1, 0, 0) -- feindlich
+	end
+
+	local function Bar(y)
+		local bar = CreateFrame("StatusBar", nil, f)
 		bar:SetSize(119, 12)
-		bar:SetPoint("TOPRIGHT", tf, "TOPRIGHT", -106, y)
+		bar:SetPoint(corner, f, corner, 106 * dir, y)
 		bar:SetStatusBarTexture(BAR_FILE)
-		bar:SetStatusBarColor(r, g, b)
 		bar:SetMinMaxValues(0, 1)
-		bar:SetValue(1)
+		bar:SetFrameLevel(f:GetFrameLevel() + 1)
 		return bar
 	end
-	tf.health = Bar(-41, 0, 1, 0)
-	tf.health:SetValue(0.72)
-	tf.mana = Bar(-52, 0, 0, 1)
-	tf.mana:SetValue(0.6)
-	tf.builtPortrait, tf.builtMana = portrait, tf.mana
+	outer.health = Bar(-41)
+	outer.health:SetStatusBarColor(0, 1, 0)
+	outer.mana = Bar(-52)
 
 	-- Rahmen liegt wie bei Blizzard über den Balken (eigener Frame, höhere Ebene).
-	local art = CreateFrame("Frame", nil, tf)
+	local art = CreateFrame("Frame", nil, f)
 	art:SetAllPoints()
-	art:SetFrameLevel(tf:GetFrameLevel() + 10)
+	art:SetFrameLevel(f:GetFrameLevel() + 10)
+	outer.art = art
 	local border = art:CreateTexture(nil, "BORDER")
-	border:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame")
-	border:SetTexCoord(0.09375, 1, 0, 0.78125)
+	border:SetTexture(FRAME_FILE)
+	border:SetTexCoord(unpack(layout.coords))
 	border:SetAllPoints()
-	tf.built = { portrait, nameBg, tf.health, tf.mana, art }
-	local name = art:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	name:SetPoint("CENTER", nameBg, "CENTER")
-	name:SetText(L["PREVIEW_ENEMY"])
-	local level = art:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	level:SetPoint("CENTER", tf, "CENTER", 63, -16)
-	level:SetText("60")
+	outer.name = art:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	outer.name:SetPoint("CENTER", f, "CENTER", layout.nameX, 19)
+	outer.level = art:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	outer.level:SetPoint("CENTER", f, "CENTER", layout.levelX, -16)
+
+	if opts.caption then
+		outer.caption = Caption(outer, opts.caption)
+		outer.caption:SetPoint("TOP", outer, "BOTTOM", 0, -2)
+	end
+
+	-- Kombopunkte am Spielerfenster: Lage wie ComboPoints:GetPlayerFrameAnchor am Classic-Frame
+	-- (Mitte des Lebensbalkens, 15 px über der Unterkante), in Pixeln der Attrappe.
+	outer.anchor = { "TOP", "BOTTOM", dir * (106 + 119 / 2 - BASE_W / 2), 15 }
+
+	outer.SetPortraitUnit = function(self, portraitUnit)
+		self.portrait:SetTexCoord(0, 1, 0, 1)
+		if SetPortraitTexture then pcall(SetPortraitTexture, self.portrait, portraitUnit) end
+	end
+
+	outer.Refresh = function(self)
+		local geo = UnitFramePreview.Capture(unit)
+		local k = geo and geo.scale or 1
+		k = math.max(MIN_SCALE, math.min(MAX_SCALE, k))
+		self.geometry, self.k = geo, k
+		self.body:SetScale(k)
+		self:SetSize(BASE_W * k, BASE_H * k)
+		local values = opts.values or UnitFramePreview.VALUES[unit] or UnitFramePreview.VALUES.player
+		self.health:SetValue(values.health)
+		self.mana:SetValue(values.power)
+		self.mana:SetStatusBarColor(PowerColor(unit))
+		if unit == "target" then
+			self.name:SetText(L["PREVIEW_ENEMY"])
+			self.level:SetText("60")
+		else
+			self.name:SetText(UnitName and UnitName("player") or "")
+			self.level:SetText(UnitLevel and tostring(UnitLevel("player") or "") or "")
+		end
+		local portraitUnit = opts.portrait
+		if portraitUnit == nil then portraitUnit = (unit ~= "target" or (UnitExists and UnitExists("target"))) and unit or "player" end
+		if portraitUnit then self:SetPortraitUnit(portraitUnit) end
+		Imbue:Debug("Preview:", unit, "dummy scale", ("%.2f"):format(k), "from", geo and tostring(geo.name) or "default")
+		return true
+	end
+	outer:Hide()
+	return outer
+end
+
+-- Zielfenster der Kontrolleffekte-Vorschau: Attrappe plus Uhr-Wischer, Restzeit, Ring und CC-Leiste.
+local function CreateTargetFrame(parent)
+	local tf = UnitFramePreview.New(parent, "target", { caption = L["Target frame"], portrait = false })
+	tf.PlaceTime = PlaceTime
+	local portrait = tf.portrait
+	pcall(RoundMask, portrait)
 
 	-- Porträt: Uhr-Wischer, Restzeit und grüner Ring wie im Modul.
-	local pf = CreateFrame("Frame", nil, tf)
+	local body = tf.body
+	local pf = CreateFrame("Frame", nil, body)
 	pf:SetAllPoints(portrait)
-	pf:SetFrameLevel(tf:GetFrameLevel() + 5)
+	pf:SetFrameLevel(body:GetFrameLevel() + 5)
 	tf.portraitFrame = pf
 	local cooldown = CreateFrame("Cooldown", nil, pf, "CooldownFrameTemplate")
 	cooldown:SetAllPoints()
-	pcall(cooldown.SetSwipeTexture, cooldown, "Interface\\CharacterFrame\\TempPortraitAlphaMask")
+	pcall(cooldown.SetSwipeTexture, cooldown, PORTRAIT_MASK)
 	pcall(cooldown.SetSwipeColor, cooldown, 0, 0, 0, 0.6)
 	pcall(cooldown.SetDrawEdge, cooldown, false)
 	pcall(cooldown.SetDrawBling, cooldown, false)
 	pcall(cooldown.SetHideCountdownNumbers, cooldown, true)
 	tf.cooldown = cooldown
 
-	-- Effekt-Symbol als eigene, rund maskierte Textur im Porträt-Frame (Svens Screenshot 0.1.70:
-	-- das Symbol ragte eckig über den Ring). Maske und Textur gehören fest zu pf, so bleibt die
-	-- Maske auch dann gültig, wenn das Porträt in eine andere Ebene der Kopie wandert.
+	-- Effekt-Symbol als eigene, rund maskierte Textur im Porträt-Frame (ragte sonst eckig über den Ring).
 	local ccIcon = pf:CreateTexture(nil, "BACKGROUND")
 	ccIcon:SetAllPoints(pf)
 	ccIcon:Hide()
-	if pf.CreateMaskTexture and ccIcon.AddMaskTexture then
-		local ok, mask = pcall(pf.CreateMaskTexture, pf)
-		if ok and mask then
-			mask:SetAllPoints(pf)
-			pcall(mask.SetTexture, mask, "Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-			pcall(ccIcon.AddMaskTexture, ccIcon, mask)
-		end
-	end
+	pcall(RoundMask, ccIcon)
 	tf.ccIcon = ccIcon
 
 	local ring = CreateFrame("Frame", nil, pf)
@@ -707,582 +843,35 @@ local function CreateTargetFrame(parent)
 	if cc and cc.LayoutPreviewRing then cc.LayoutPreviewRing(ring, 64) end
 	tf.ring = ring
 
-	local top = CreateFrame("Frame", nil, tf)
+	local top = CreateFrame("Frame", nil, body)
 	top:SetAllPoints(portrait)
-	top:SetFrameLevel(tf:GetFrameLevel() + 12)
+	top:SetFrameLevel(body:GetFrameLevel() + 12)
 	tf.top = top
 	local time = top:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
 	time:SetPoint("CENTER")
 	time:SetTextColor(1, 1, 1)
 	tf.timeFont = time:GetFont()
 	tf.time = time
-	tf.PlaceTime(tf, portrait, 64)
+	PlaceTime(tf, portrait, 64)
 
-	-- Kopie eines Zielfensters aus dem Spiel (Blizzard oder Addon); siehe CopyTarget.
-	tf.copy = NewCanvas(tf)
-	tf.copy.host:SetPoint("TOPLEFT", tf, "TOPLEFT", 0, 0)
-	tf.copy.host:Hide()
-	tf.copyBar = CreateFrame("StatusBar", nil, tf.copy.host)
-	tf.copyBar:SetStatusBarTexture(BAR_FILE)
-	tf.copyBar:GetStatusBarTexture():SetAlpha(0)
-	tf.copyBar:Hide()
-	tf.fake = {} -- erfundene Füllungen (Imbue.UnitFramePreview)
-	tf.copyPortrait = tf.copy.host:CreateTexture(nil, "ARTWORK")
-	tf.copyPortrait:Hide()
-	tf.copied = false
-	tf.copyFill = false
-
-	if cc and cc.CreatePreviewBar then tf.overlay = cc:CreatePreviewBar(tf, false) end
-	tf.caption = Caption(tf, L["Target frame"])
-	tf.caption:SetPoint("TOP", tf, "BOTTOM", 0, -2)
-	tf.hint = tf:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	tf.hint:SetPoint("TOP", tf.caption, "BOTTOM", 0, -2)
-	tf.hint:SetWidth(200)
-	tf.hint:SetText(L["PREVIEW_TARGET_HINT"])
+	-- Wie im Spiel liegt die CC-Leiste unter dem Rahmen (art, +10) über dem Energiebalken.
+	if cc and cc.CreatePreviewBar then tf.overlay = cc:CreatePreviewBar(body, false) end
 	return tf
 end
 
--- Runde Porträts (Svens Vorgabe: ReFrame-Porträt ist rund): Symbol und Porträt in der Vorschau
--- über eine runde Maske, passend zum runden Uhr-Wischer. Die Maske hängt am selben Frame wie die
--- Textur und wird bei jedem Umhängen neu angelegt.
-local PORTRAIT_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
-function RoundMask(tex)
-	if not (tex and tex.AddMaskTexture) then return end
-	local parent = tex:GetParent()
-	local mask = tex.imbueMask
-	if mask and mask.owner ~= parent then
-		pcall(tex.RemoveMaskTexture, tex, mask)
-		mask:Hide()
-		mask = nil
-	end
-	if not mask then
-		local ok, created = pcall(parent.CreateMaskTexture, parent)
-		if not ok or not created then return end
-		mask = created
-		mask.owner = parent
-		pcall(mask.SetTexture, mask, PORTRAIT_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-		pcall(tex.AddMaskTexture, tex, mask)
-		tex.imbueMask = mask
-	end
-	mask:ClearAllPoints()
-	mask:SetAllPoints(tex)
-	mask:Show()
-end
-
+-- Normales Porträt (dein Ziel, sonst du selbst) statt Effekt-Symbol.
 local function DefaultPortrait(tf)
 	if tf.ccIcon then tf.ccIcon:Hide() end
-	if tf.copied then
-		-- Kopie: erfundenes Porträt (dein Ziel, sonst du selbst), wie beim Spielerfenster.
-		if tf.portrait and SetPortraitTexture then
-			local unit = UnitExists and UnitExists("target") and "target" or "player"
-			tf.portrait:SetTexCoord(0, 1, 0, 1)
-			pcall(SetPortraitTexture, tf.portrait, unit)
-			tf.portrait:Show()
-		end
-	elseif SetPortraitTexture then
-		tf.portrait:SetTexCoord(0, 1, 0, 1)
-		pcall(SetPortraitTexture, tf.portrait, "player")
-	end
-end
-
--- Zielfenster aus dem Spiel (Svens Vorgabe: auch umgebaute Zielfenster von ReFrame, ElvUI,
--- EllesmereUI usw. zeigen). Imbue:FindUnitFrame("target") liefert das Frame; es wird nur
--- gelesen und kopiert.
-local TARGET_SKIP_NAMES = { "Buff", "Debuff", "Aura", "Cast", "Spell", "ToT", "TargetTarget", "TargetofTarget", "TargetOfTarget", "Totem" }
-local TARGET_SKIP_KEYS = { buffs = true, debuffs = true, auras = true, castbar = true, spellbar = true, totframe = true,
-	aurasframe = true, buffframe = true, debuffframe = true, targetoftarget = true, tot = true }
-local HEALTH_KEYS = { "health", "healthbar", "hp" }
-local POWER_KEYS = { "power", "manabar", "powerbar", "mana", "resource" }
-local PORTRAIT_KEYS = { "portrait", "portraittexture" }
-local NAME_KEYS = { "name", "nametext", "unitname" }
-
--- Bekannte Teile über ihre Schlüssel (TargetFrame.healthbar, oUF .Health/.Power/.Portrait …).
-local function FindPart(parts, keys, objectType)
-	for _, key in ipairs(keys) do
-		local part = parts.byKey[key]
-		if part and (not objectType or part:IsObjectType(objectType)) then return part end
-	end
-end
-
-local function CollectParts(parts, frame)
-	if frame:IsObjectType("StatusBar") then parts.bars[#parts.bars + 1] = frame end
-	for key, value in pairs(frame) do
-		if type(key) == "string" and type(value) == "table" and value.IsObjectType then
-			local lower = key:lower()
-			if not parts.byKey[lower] then parts.byKey[lower] = value end
-		end
-	end
-end
-
--- Helfer: Unit-Frame-Vorschau (Svens Vorgabe: für Spieler- und Zielfenster in allen Menüs gleich) ----
--- Kopiert ein Unit-Frame aus dem Spiel (Blizzard oder Addon wie ElvUI, ReFrame) und füllt es mit
--- erfundenen Werten: Lebens- und Energiebalken werden selbst gefüllt, das Porträt selbst gezeichnet.
--- Die echten Füllungen lassen sich nicht kopieren, weil der Client Werte und Breiten geschützter
--- Balken verbirgt; ohne das stünde nur der leere Rahmen da.
--- Abbild: Jede Kopie wird als reine Werte gespeichert (ImbueDB.global.unitFrames[unit]). Ohne
--- Ziel gibt es kein Zielfenster zum Kopieren; dann zeichnet die Vorschau das zuletzt gesehene
--- Abbild (Svens Vorgabe: Zielfenster so, wie es mit seinen Addons aussieht). Imbue nimmt das
--- Abbild bei jedem Zielwechsel außerhalb des Kampfs neu auf.
--- owner braucht .copy (NewCanvas) und .fake (Tabelle); siehe Imbue.UnitFramePreview.New.
-local UnitFramePreview = {}
-Imbue.UnitFramePreview = UnitFramePreview
-
-UnitFramePreview.VALUES = {
-	player = { health = 1, power = 1 }, -- Svens Vorgabe: Spielerfenster voll
-	target = { health = 0.72, power = 0.6 },
-}
-local UNIT_KEYS = {
-	health = { "healthbar", "health", "hp" },
-	power = { "manabar", "power", "powerbar", "mana", "resource" },
-	portrait = { "playerportrait", "portrait", "portraittexture" },
-}
-local DEFAULT_COLORS = { health = { 0, 0.8, 0 }, power = { 1, 0.85, 0 } }
-local SNAPSHOT_VERSION = 2 -- 2: echtes Porträt ausgeblendet, Porträt-Schicht ohne +1 (0.1.70)
-
--- Blizzards eigene Teile je Einheit (lesen genügt).
-local function BlizzardParts(unit, root)
-	if unit == "player" and root == _G.PlayerFrame then
-		return _G.PlayerFrameHealthBar, _G.PlayerFrameManaBar, _G.PlayerPortrait or root.portrait
-	elseif unit == "target" and root == _G.TargetFrame then
-		return Imbue:GetTargetFrameHealthBar(), Imbue:GetTargetFrameManaBar(), Imbue:GetTargetFramePortrait()
-	end
-end
-
-local function FakeTexture(owner, key, level, layer, sub)
-	local layerFrame = CanvasLevel(owner.copy, level)
-	local tex = owner.fake[key]
-	if not tex then
-		tex = layerFrame:CreateTexture(nil, "ARTWORK", nil, 7)
-		owner.fake[key] = tex
-	end
-	tex:SetParent(layerFrame)
-	tex:SetDrawLayer(layer or "ARTWORK", sub or 7)
-	return tex
-end
-
-local FILL_RANK = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4 }
-local FILL_LAYERS = { "BACKGROUND", "BORDER", "ARTWORK", "OVERLAY" }
-
--- Ebene für eine erfundene Füllung: über jedem Hintergrund, der genau auf dem Balken liegt.
--- Manche Addons (z. B. ReFrame) legen den dunklen Balkenhintergrund in ein eigenes Frame über der
--- Statusbar; eine Füllung auf der Ebene der Statusbar läge dann darunter (Svens Screenshots).
-local function FillLayer(desc, items)
-	local level, rank, sub = desc.level or 0, 3, 7
-	local best = level * 100 + rank * 10 + sub
-	for _, item in ipairs(items or {}) do
-		if item.t == "tex" and not item.hidden and item.w and item.h
-			and math.abs(item.x - desc.x) <= 2 and math.abs(item.y - desc.y) <= 2
-			and math.abs(item.w - desc.w) <= 4 and math.abs(item.h - desc.h) <= 4 then
-			local r = FILL_RANK[item.layer or "ARTWORK"] or 3
-			local key = (item.level or 0) * 100 + r * 10 + (item.sub or 0)
-			if key >= best then
-				best = key
-				level, rank, sub = item.level or 0, r, (item.sub or 0) + 1
-				if sub > 7 then rank, sub = math.min(4, rank + 1), 0 end
-			end
-		end
-	end
-	return level, FILL_LAYERS[rank] or "ARTWORK", sub
-end
-
-local function LevelOf(region, baseLevel)
-	local holder = region.GetFrameLevel and region or region:GetParent()
-	return math.max(0, math.min(15, (Plain(holder and holder:GetFrameLevel()) or baseLevel) - baseLevel))
-end
-
--- Beschreibung eines Balkens als reine Werte: Lage, Ebene, Grafik und Farbe der Füllung.
-local function DescribeBar(Rect, record, bar, kind, baseLevel)
-	if not bar then return nil end
-	local x, y, w, h = Rect(bar)
-	if not (x and w > 4 and h > 1) then return nil end
-	local desc = { x = x, y = y, w = w, h = h, level = LevelOf(bar, baseLevel) }
-	local source = bar.GetStatusBarTexture and bar:GetStatusBarTexture()
-	-- Eine kopierte Füllung (falls doch lesbar) gehört nicht ins Bild: wir füllen selbst.
-	local item = source and record and record.byRegion[source]
-	if item then item.hidden = true end
-	local atlas = source and source.GetAtlas and Plain(source:GetAtlas())
-	if type(atlas) == "string" and atlas ~= "" then
-		desc.atlas = atlas
-	else
-		desc.file = source and Plain(source:GetTexture()) or nil
-		local ok, r, g, b = pcall(bar.GetStatusBarColor, bar)
-		r, g, b = Plain(r), Plain(g), Plain(b)
-		if ok and r and g and b and (r + g + b) > 0.1 then desc.color = { r, g, b } end
-	end
-	desc.color = desc.color or (not desc.atlas and DEFAULT_COLORS[kind]) or nil
-	return desc
-end
-
-local function DescribePortrait(Rect, portrait, baseLevel, record)
-	if not portrait then return nil end
-	-- Das echte Porträt nicht mitzeichnen: die Vorschau legt ihr eigenes an dieselbe Stelle, auf
-	-- dieselbe Schicht, damit der Porträt-Ring wie im Spiel darüber liegt.
-	local item = record and record.byRegion[portrait]
-	if item then item.hidden = true end
-	local x, y, w, h = Rect(portrait)
-	if not (x and w > 8 and h > 8) then return nil end
-	local layer, sub = "ARTWORK", 7
-	if portrait.GetDrawLayer then
-		local l, sl = portrait:GetDrawLayer()
-		layer, sub = Plain(l) or layer, Plain(sl) or 0
-	end
-	return { x = x, y = y, w = w, h = h, level = LevelOf(portrait, baseLevel), layer = layer, sub = sub }
-end
-
--- Füllt einen Balken (Beschreibung desc) mit value (0..1).
-function UnitFramePreview.FillBar(owner, desc, kind, value, items)
-	local tex = owner.fake[kind]
-	if tex then tex:Hide() end
-	if not desc then return nil end
-	tex = FakeTexture(owner, kind, FillLayer(desc, items))
-	if desc.atlas then
-		tex:SetAtlas(desc.atlas)
-	else
-		tex:SetTexture(desc.file or BAR_FILE)
-		tex:SetTexCoord(0, value, 0, 1)
-	end
-	local c = desc.color or { 1, 1, 1 }
-	tex:SetVertexColor(c[1], c[2], c[3], 1)
-	tex:SetAlpha(1)
-	tex:ClearAllPoints()
-	tex:SetPoint("BOTTOMLEFT", owner.copy.host, "BOTTOMLEFT", desc.x, desc.y)
-	tex:SetSize(math.max(0.1, desc.w * value), desc.h)
-	tex:SetShown(value > 0)
-	return tex
-end
-
--- Legt eine Porträt-Textur an die Stelle des echten Porträts (tex = vorhandene Textur oder nil für
--- eine eigene) und zeichnet darauf das Porträt von portraitUnit. Gibt tex, Ebenen-Frame, w, h zurück.
-function UnitFramePreview.PlacePortrait(owner, desc, tex, portraitUnit)
-	if owner.fake.portrait then owner.fake.portrait:Hide() end
-	if not desc then return nil end
-	local layerFrame = CanvasLevel(owner.copy, desc.level)
-	tex = tex or FakeTexture(owner, "portrait", desc.level)
-	tex:SetParent(layerFrame)
-	tex:SetDrawLayer(desc.layer or "ARTWORK", desc.sub or 7)
-	tex:SetTexCoord(0, 1, 0, 1)
-	tex:SetVertexColor(1, 1, 1, 1)
-	tex:ClearAllPoints()
-	tex:SetPoint("BOTTOMLEFT", owner.copy.host, "BOTTOMLEFT", desc.x, desc.y)
-	tex:SetSize(desc.w, desc.h)
-	if portraitUnit and SetPortraitTexture then pcall(SetPortraitTexture, tex, portraitUnit) end
-	tex:Show()
-	return tex, layerFrame, desc.w, desc.h
-end
-
--- Tote Einheiten nicht merken: Ihr Fenster zeigt „Tot“ und graue oder leere Balken.
-function UnitFramePreview.IsDead(unit)
-	local ok, dead = pcall(UnitIsDeadOrGhost or UnitIsDead, unit)
-	if not ok or (issecretvalue and issecretvalue(dead)) then return false end
-	return dead and true or false
-end
-
--- Gespeicherte Abbilder (SavedVariables, alle Charaktere).
-function UnitFramePreview.GetSnapshot(unit)
-	local store = Imbue.db and Imbue.db.global.unitFrames
-	local snapshot = store and store[unit]
-	if type(snapshot) == "table" and snapshot.version == SNAPSHOT_VERSION and type(snapshot.items) == "table" then return snapshot end
-end
-
-local function SaveSnapshot(unit, snapshot)
-	if not Imbue.db then return end
-	Imbue.db.global.unitFrames = Imbue.db.global.unitFrames or {}
-	Imbue.db.global.unitFrames[unit] = snapshot
-end
-
--- Sammelt Abbild und Teile eines echten Frames. dry = nichts zeichnen (Aufnahme im Hintergrund).
-local function Collect(owner, root, opts, dry)
-	local unit = opts.unit or "player"
-	local parts = { bars = {}, byKey = {} }
-	pcall(CollectParts, parts, root)
-	local record = {}
-	local Rect = CopyFrame(owner.copy, root, {
-		skip = opts.skip, skipName = opts.skipName, rename = opts.rename and opts.rename(parts),
-		maxWidth = opts.maxWidth, maxHeight = opts.maxHeight, record = record, dry = dry,
-		onFrame = function(frame) if frame ~= root then CollectParts(parts, frame) end end,
-	})
-	if not Rect then return nil end
-	local health, power, portrait = BlizzardParts(unit, root)
-	health = health or FindPart(parts, UNIT_KEYS.health, "StatusBar")
-	power = power or FindPart(parts, UNIT_KEYS.power, "StatusBar")
-	portrait = portrait or FindPart(parts, UNIT_KEYS.portrait)
-	if not (health and power) then
-		-- Sonst die zwei breitesten Leisten (oben = Leben).
-		table.sort(parts.bars, function(a, b) return (Plain(a:GetWidth()) or 0) > (Plain(b:GetWidth()) or 0) end)
-		local first, second = parts.bars[1], parts.bars[2]
-		if first and second and (Plain(second:GetTop()) or 0) > (Plain(first:GetTop()) or 0) then first, second = second, first end
-		health = health or first
-		if power == health then power = nil end
-		if not power and second ~= health then power = second end
-	end
-	local baseLevel = Plain(root:GetFrameLevel()) or 0
-	local width = Plain(root:GetWidth()) or 0
-	local snapshot = {
-		version = SNAPSHOT_VERSION, w = record.w, h = record.h, items = record.items,
-		k = width > 0 and record.w / width or 1,
-		health = DescribeBar(Rect, record, health, "health", baseLevel),
-		power = DescribeBar(Rect, record, power, "power", baseLevel),
-		portrait = DescribePortrait(Rect, portrait, baseLevel, record),
-		name = root.GetName and Plain(root:GetName()) or nil,
-	}
-	-- Texte in den Balken (Lebenspunkte, „Tot“, Prozent) zeigen echte Werte; die Vorschau füllt
-	-- selbst, darum weg damit (Svens Screenshot 0.1.63: „Tot“ im gemerkten Zielfenster).
-	local function Inside(item, desc)
-		return desc and item.cx >= desc.x and item.cx <= desc.x + desc.w and item.cy >= desc.y and item.cy <= desc.y + desc.h
-	end
-	for _, item in ipairs(record.items) do
-		if item.t == "text" and (Inside(item, snapshot.health) or Inside(item, snapshot.power)) then item.hidden = true end
-	end
-	-- Live gezeichnete Füllungen und Texte, die nun als versteckt markiert sind, auch auf der Leinwand ausblenden.
-	if not dry then
-		for region, item in pairs(record.byRegion) do
-			if item.hidden and owner.copy.map[region] then owner.copy.map[region]:Hide() end
-		end
-	end
-	return snapshot
-end
-
--- Zeichnet die Füllungen und das Porträt eines Abbilds. Gibt eine eigene Tabelle zurück (das
--- Abbild selbst wird gespeichert und darf keine Frames enthalten).
-local function Decorate(owner, snapshot, opts)
-	local unit = opts.unit or "player"
-	local info = { health = snapshot.health, power = snapshot.power, portrait = snapshot.portrait,
-		k = snapshot.k, name = snapshot.name, fills = {} }
-	local values = opts.values
-	if values == nil then values = UnitFramePreview.VALUES[unit] or UnitFramePreview.VALUES.player end
-	if values then
-		info.fills.health = UnitFramePreview.FillBar(owner, snapshot.health, "health", values.health, snapshot.items)
-		info.fills.power = UnitFramePreview.FillBar(owner, snapshot.power, "power", values.power, snapshot.items)
-	else
-		if owner.fake.health then owner.fake.health:Hide() end
-		if owner.fake.power then owner.fake.power:Hide() end
-	end
-	if opts.portrait then
-		UnitFramePreview.PlacePortrait(owner, snapshot.portrait, nil, opts.portrait)
-	elseif owner.fake.portrait then
-		owner.fake.portrait:Hide()
-	end
-	return info
-end
-
--- Kopiert root in owner.copy (oder zeichnet ohne root das gespeicherte Abbild) und füllt es.
--- opts: unit, skip, skipName, rename(parts), maxWidth, maxHeight, values ({ health, power } oder
--- false), portrait (Einheit, deren Porträt gezeichnet wird, oder false).
--- Rückgabe: info { health, power, portrait (Beschreibungen), fills, k, live } oder nil.
-function UnitFramePreview.Copy(owner, root, opts)
-	opts = opts or {}
-	local unit = opts.unit or "player"
-	local snapshot
-	if root then
-		snapshot = Collect(owner, root, opts, false)
-		if snapshot and not UnitFramePreview.IsDead(unit) then SaveSnapshot(unit, snapshot) end
-	else
-		snapshot = UnitFramePreview.GetSnapshot(unit)
-		if snapshot and not DrawSnapshot(owner.copy, snapshot) then snapshot = nil end
-	end
-	if not snapshot then return nil end
-	local info = Decorate(owner, snapshot, opts)
-	info.live = root ~= nil
-	info.snapshot = snapshot
-	return info
-end
-
--- Nimmt das Abbild eines Unit-Frames im Hintergrund auf (ohne zu zeichnen).
-local captureOwner
-function UnitFramePreview.Capture(unit, opts)
-	local root = Imbue:FindUnitFrame(unit)
-	if not root then return false end
-	if not captureOwner then
-		local frame = CreateFrame("Frame", nil, UIParent)
-		frame:Hide()
-		captureOwner = { copy = NewCanvas(frame), fake = {} }
-	end
-	local o = {}
-	for k, v in pairs(opts or {}) do o[k] = v end
-	o.unit = unit
-	local ok, snapshot = pcall(Collect, captureOwner, root, o, true)
-	if ok and snapshot then
-		SaveSnapshot(unit, snapshot)
-		Imbue:Debug("Preview:", unit, "frame remembered from", tostring(snapshot.name))
-		return true
-	end
-	return false
-end
-
--- Fertige Vorschau-Fläche für ein Unit-Frame: stage:Refresh(extra) kopiert neu (gibt true zurück, wenn
--- etwas steht), stage.k = Vorschau-Pixel je Pixel des echten Frames, stage.root (nil beim Abbild),
--- stage.info.
-function UnitFramePreview.New(parent, unit, opts)
-	opts = opts or {}
-	local stage = CreateFrame("Frame", nil, parent)
-	stage:SetSize(232, 100)
-	stage.copy = NewCanvas(stage)
-	stage.copy.host:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, 0)
-	stage.fake = {}
-	stage.copied = false
-	stage.unit = unit
-	if opts.caption then
-		stage.caption = Caption(stage, opts.caption)
-		stage.caption:SetPoint("TOP", stage, "BOTTOM", 0, -24)
-	end
-	stage.Refresh = function(self, extra)
-		local root = Imbue:FindUnitFrame(unit)
-		local o = {}
-		for k, v in pairs(opts) do o[k] = v end
-		for k, v in pairs(extra or {}) do o[k] = v end
-		o.unit = unit
-		if o.portrait == nil then o.portrait = unit == "target" and not UnitExists("target") and "player" or unit end
-		local ok, info = pcall(UnitFramePreview.Copy, self, root, o)
-		if not ok then Imbue:Debug("Preview:", unit, "copy failed", tostring(info)) end
-		if not (ok and info) then return self.copied end
-		self.k = info.k or 1
-		self.root, self.info = root, info
-		self:SetSize(math.max(60, self.copy.host:GetWidth()), math.max(30, self.copy.host:GetHeight()))
-		self.copied = true
-		Imbue:Debug("Preview:", unit, info.live and "frame copied from" or "frame drawn from memory of", tostring(info.name),
-			"health", tostring(info.health ~= nil), "power", tostring(info.power ~= nil), "portrait", tostring(info.portrait ~= nil))
-		return true
-	end
-	stage:Hide()
-	return stage
-end
-
--- Einstellungen für die Kopie eines Zielfensters (Vorschau und Aufnahme im Hintergrund).
-local function TargetCopyOpts(root)
-	local skip = {}
-	if root then
-		for key, value in pairs(root) do
-			if type(key) == "string" and type(value) == "table" and TARGET_SKIP_KEYS[key:lower()] then skip[value] = true end
-		end
-	end
-	return {
-		unit = "target", skip = skip, skipName = TARGET_SKIP_NAMES, maxWidth = 300, maxHeight = 130,
-		rename = function(parts)
-			local name = FindPart(parts, NAME_KEYS, "FontString")
-			return name and { [name] = L["PREVIEW_ENEMY"] } or {}
-		end,
-		portrait = false, -- Porträt legt CopyTarget selbst an (Uhr-Wischer, Ring, CC-Symbol)
-	}
-end
-
--- root = echtes Zielfenster oder nil (dann das gespeicherte Abbild, siehe UnitFramePreview).
-local function CopyTarget(tf, root)
-	local info = UnitFramePreview.Copy(tf, root, TargetCopyOpts(root))
-	if not info then return false end
-	local health, power = info.health, info.power
-	local bar = power or health
-
-	-- Unsichtbarer Stellvertreter auf dem Energiebalken: Anker der CC-Leiste, Ebene wie im Spiel.
-	local proxy = tf.copyBar
-	proxy:Hide()
-	tf.copyFill = nil
-	if bar then
-		proxy:ClearAllPoints()
-		proxy:SetPoint("BOTTOMLEFT", tf.copy.host, "BOTTOMLEFT", bar.x, bar.y)
-		proxy:SetSize(bar.w, bar.h)
-		-- Wie im Spiel liegt die CC-Leiste eine Ebene HINTER dem Balken-Frame (Svens Vorgabe), also
-		-- unter dessen Rahmen; die Füllung wird währenddessen ausgeblendet. Die Leiste legt sich
-		-- 3 Ebenen über den Stellvertreter (Kinder bis +5), daher -7: belegt 5L-4 bis 5L-2.
-		proxy:SetFrameLevel(math.max(0, tf.copy.host:GetFrameLevel() + bar.level * LEVEL_STEP - 7))
-		proxy:Show()
-		-- Füllung, die während der CC-Leiste ausgeblendet wird: unsere erfundene Füllung.
-		tf.copyFill = (bar == power and info.fills.power) or (bar == health and info.fills.health) or nil
-	end
-
-	-- Porträt: an der Stelle des echten Porträts, mit erfundenem Inhalt (siehe DefaultPortrait).
-	tf.copyPortraitShown = false
-	tf.copyPortrait:Hide()
-	local pf = tf.portraitFrame
-	local tex, layerFrame, w, h = UnitFramePreview.PlacePortrait(tf, info.portrait, tf.copyPortrait, nil)
-	if tex then
-		pcall(RoundMask, tex)
-		pf:ClearAllPoints()
-		-- Etwas eingerückt, damit der Rand des Porträts (z. B. ReFrames goldener Ring) sichtbar bleibt.
-		local inset = math.floor(math.min(w, h) * 0.06 + 0.5)
-		pf:SetPoint("TOPLEFT", tex, "TOPLEFT", inset, -inset)
-		pf:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT", -inset, inset)
-		pf:SetFrameLevel(layerFrame:GetFrameLevel() + 1)
-		tf.top:SetFrameLevel(tf.copy.host:GetFrameLevel() + 16 * LEVEL_STEP + 5)
-		PlaceTime(tf, tex, math.min(w, h))
-		local cc = Module("CrowdControl")
-		if cc and cc.LayoutPreviewRing then cc.LayoutPreviewRing(tf.ring, math.min(w, h)) end
-		tf.copyPortraitShown = true
-	end
-	if Imbue:IsDebug() then
-		local function D(d) return d and ("%d,%d %dx%d L%d %s"):format(d.x, d.y, d.w, d.h, d.level or 0, d.atlas or tostring(d.file)) or "-" end
-		Imbue:Debug("Preview: target copy health", D(health), "power", D(power), "portrait", D(info.portrait))
-	end
-	tf.top:SetFrameLevel(tf.copy.host:GetFrameLevel() + 16 * LEVEL_STEP + 5)
-	tf:SetSize(math.max(60, tf.copy.host:GetWidth()), math.max(30, tf.copy.host:GetHeight()))
-	tf.copyLive = info.live
-	return true
-end
-
--- Wechselt das Vorschau-Zielfenster zwischen Kopie aus dem Spiel und eigenem Nachbau.
-local function UseTargetCopy(tf, copied)
-	tf.copied = copied
-	tf.copy.host:SetShown(copied)
-	for _, part in ipairs(tf.built) do part:SetShown(not copied) end
-	tf.hint:SetShown(not copied)
-	if copied then
-		tf.portrait = tf.copyPortraitShown and tf.copyPortrait or nil
-		tf.mana = tf.copyBar
-	else
-		tf:SetSize(232, 100)
-		tf.portrait, tf.mana = tf.builtPortrait, tf.builtMana
-		local pf = tf.portraitFrame
-		pf:ClearAllPoints()
-		pf:SetAllPoints(tf.builtPortrait)
-		pf:SetFrameLevel(tf:GetFrameLevel() + 5)
-		tf.top:SetFrameLevel(tf:GetFrameLevel() + 12)
-		PlaceTime(tf, tf.builtPortrait, 64)
-		local cc = Module("CrowdControl")
-		if cc and cc.LayoutPreviewRing then cc.LayoutPreviewRing(tf.ring, 64) end
-	end
-end
-
--- Sichtbares Zielfenster im Spiel? Dann neu kopieren; sonst bleibt die letzte Kopie stehen.
-local function RefreshTargetFrame(tf)
-	local root = Imbue:FindUnitFrame("target")
-	local ok, copied = pcall(CopyTarget, tf, root)
-	if not ok then Imbue:Debug("Preview: target frame copy failed", copied) end
-	copied = ok and copied
-	Imbue:Debug("Preview: target frame", copied and (root and "copied from" or "drawn from memory") or "not copied",
-		root and root.GetName and Plain(root:GetName()) or "-")
-	if copied then UseTargetCopy(tf, true) return end
-	if not tf.copied then UseTargetCopy(tf, false) end
+	tf:SetPortraitUnit(UnitExists and UnitExists("target") and "target" or "player")
 end
 
 -- Füllung des Energiebalkens aus-/einblenden (wie im Spiel, solange die CC-Leiste läuft).
 local function SetManaFill(tf, alpha)
-	if tf.copied then
-		if tf.copyFill then tf.copyFill:SetAlpha(alpha) end
-	else
-		tf.mana:GetStatusBarTexture():SetAlpha(alpha)
-	end
+	tf.mana:GetStatusBarTexture():SetAlpha(alpha)
 end
-
-
-
--- Spielerfenster aus dem Spiel (für Kombopunkte am eigenen Fenster): Kopie wie beim Zielfenster.
-local PLAYER_SKIP_NAMES = { "Buff", "Debuff", "Aura", "Cast", "Spell", "Totem", "Pet" }
 
 local function CreatePlayerStage(parent)
-	return UnitFramePreview.New(parent, "player", { caption = L["Player frame"], skipName = PLAYER_SKIP_NAMES, maxWidth = 240, maxHeight = 100 })
-end
-
-local function RefreshPlayerStage(stage)
-	local combo = Module("ComboPoints")
-	local skip = {}
-	-- Eigene echte Punkte nicht mitkopieren: Die Kopie ist ein Standbild, ihre leeren Sockel lagen
-	-- sonst über den animierten Vorschau-Punkten (0.1.56: Animation lief bei „Alle Sockel immer“ nicht).
-	if combo and combo.frame then skip[combo.frame] = true end
-	if combo and combo.playerDisplay then skip[combo.playerDisplay] = true end
-	local copied = stage:Refresh({ skip = skip })
-	if copied and combo then
-		stage.anchor = stage.root and { combo:GetPlayerFrameAnchor(stage.root) } or { "TOP", "BOTTOM", 0, -2 }
-	end
-	return copied
+	return UnitFramePreview.New(parent, "player", { caption = L["Player frame"] })
 end
 
 -- Aktionsknopf ---------------------------------------------------------------
@@ -1338,7 +927,6 @@ scenes.cc = {
 		end
 
 		local tf = self.target
-		RefreshTargetFrame(tf)
 		scenes.cc.Layout(self, self.frame:GetWidth())
 		local onTarget = active and settings.targetFrame
 		tf:SetAlpha(settings.targetFrame and 1 or 0.35)
@@ -1462,12 +1050,9 @@ end
 -- Punkte sich ziehen lassen.
 scenes.combo = {
 	Start = function(self)
-		local copied = RefreshPlayerStage(self.player)
-		self.player:SetShown(copied and true or false)
-		self.player.caption:SetText(L["Player frame"])
-		self.onPlayer = copied and ComboOnPlayer() and true or false
-		if not copied then self.player.caption:Hide() end
-		self.noPlayer:SetShown(not copied)
+		self.player:Refresh()
+		self.player:Show()
+		self.onPlayer = ComboOnPlayer() and true or false
 		self.plate:Show()
 		scenes.combo.Layout(self, self.frame:GetWidth())
 		LayoutPlate(self.plate)
@@ -1489,8 +1074,8 @@ scenes.combo = {
 		if not self.playerPips then self.playerPips = combo:CreatePreview(self.frame) end
 		if self.onPlayer then
 			local stage, a = self.player, self.player.anchor
-			self.playerPips:SetFrameLevel(stage.copy.host:GetFrameLevel() + 16 * LEVEL_STEP + 5)
-			combo:ShowPreviewOnPlayer(self.playerPips, stage.copy.host, a[1], a[2], a[3], a[4], stage.k, points)
+			self.playerPips:SetFrameLevel(stage.body:GetFrameLevel() + 15)
+			combo:ShowPreviewOnPlayer(self.playerPips, stage.body, a[1], a[2], a[3], a[4], stage.k, points)
 		else
 			self.playerPips:Hide()
 		end
@@ -1501,8 +1086,6 @@ scenes.combo = {
 		-- Mitte der linken bzw. rechten Hälfte, passend zu den Spalten darunter.
 		self.player:ClearAllPoints()
 		self.player:SetPoint("CENTER", self.frame, "CENTER", -width / 4, 22)
-		self.noPlayer:ClearAllPoints()
-		self.noPlayer:SetPoint("CENTER", self.frame, "CENTER", -width / 4, 0)
 		self.plate:ClearAllPoints()
 		self.plate:SetPoint("CENTER", self.frame, "CENTER", width / 4, 0)
 	end,
@@ -1549,7 +1132,7 @@ scenes.weapons = {
 		if phase.key == "applied" then
 			-- Volle Dauer im Zeitraffer bis 0; das letzte Stück langsamer, damit die Warnung zu sehen ist.
 			local f = (t - phase.from) / (phase.to - phase.from)
-			local warn = (db.warnMinutes or 5) * 60
+			local warn = (db.warnSeconds or 300)
 			if f < 0.55 then
 				remaining = WEAPON_DURATION - (WEAPON_DURATION - warn) * (f / 0.55)
 			else
@@ -1602,8 +1185,8 @@ local function ShowScene(self)
 	local mode = self.mode
 	StopLive(mode)
 	self.plate:SetShown(mode == "cc" or mode == "combo")
-	self.noPlayer:SetShown(false)
 	self.player:SetShown(false)
+	if mode == "cc" then self.target:Refresh() end
 	self.target:SetShown(mode == "cc")
 	self.button:SetShown(mode == "cc")
 	self.hands.mainHand:SetShown(mode == "weapons")
@@ -1679,8 +1262,6 @@ local function Constructor()
 	if cc and cc.CreatePreviewBar then widget.plateBar = cc:CreatePreviewBar(widget.plate, true) end
 	widget.target = CreateTargetFrame(frame)
 	widget.player = CreatePlayerStage(frame)
-	widget.noPlayer = Caption(frame, L["No player frame found"])
-	widget.noPlayer:Hide()
 	widget.button = CreateButton(frame, L["Action bar"])
 	-- Waffenknöpfe der Vorschau = dieselben Aktionsknöpfe wie im Spiel (aus dem Waffenmodul).
 	local weapons = Module("Weapons")
@@ -1788,9 +1369,9 @@ do
 	AceGUI:RegisterWidgetType(ColumnType, ColumnConstructor, ColumnVersion)
 end
 
--- Abbild des Zielfensters merken (Svens Vorgabe: Vorschau zeigt das Zielfenster so, wie es mit
--- seinen Addons aussieht, auch ohne Ziel). Bei jedem Zielwechsel außerhalb des Kampfs, kurz
--- verzögert (Addons bauen ihre Frames nach dem Wechsel um), höchstens alle 5 Sekunden.
+-- Maße des Zielfensters merken (die Vorschau übernimmt die Größe auch ohne Ziel). Bei jedem
+-- Zielwechsel außerhalb des Kampfs, kurz verzögert (Addons bauen ihre Frames nach dem Wechsel
+-- um), höchstens alle 5 Sekunden.
 do
 	local watcher = CreateFrame("Frame")
 	local lastCapture, pending = 0, false
@@ -1804,9 +1385,8 @@ do
 		local function capture()
 			pending = false
 			if InCombatLockdown and InCombatLockdown() then return end
-			if not UnitExists("target") or UnitFramePreview.IsDead("target") then return end
 			lastCapture = GetTime()
-			UnitFramePreview.Capture("target", TargetCopyOpts(Imbue:FindUnitFrame("target")))
+			UnitFramePreview.Capture("target")
 		end
 		if C_Timer and C_Timer.After then C_Timer.After(0.3, capture) else capture() end
 	end)
