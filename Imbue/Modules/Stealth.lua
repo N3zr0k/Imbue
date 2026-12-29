@@ -822,7 +822,7 @@ Imbue.optionPages.stealth = {
 			order = 4.36,
 			values = function()
 				local values = {}
-				for i, entry in ipairs(SMOKE_CANDIDATES) do values[i] = ("%s %d"):format(L["Blizzard smoke"], i) end
+				for i in ipairs(SMOKE_CANDIDATES) do values[i] = ("%s %d"):format(L["Blizzard smoke"], i) end
 				return values
 			end,
 			hidden = SmokeHidden,

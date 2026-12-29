@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0-latest.1
+## 0.4.0-latest.2
 
 ### General
 - Help texts: new switch "Help texts" on the overview (on by default) shows short grey explanations below options
