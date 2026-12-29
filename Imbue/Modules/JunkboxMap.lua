@@ -212,6 +212,17 @@ local function Colored(need, text)
 	return SkillColor(need) .. text .. "|r"
 end
 
+-- Eigener Schlossknacken-Wert unter jeder Stufenangabe (Sven 2026-12-29), damit der Vergleich
+-- ohne Blick ins Berufsfenster geht. Nur gemerkt (Fertigkeitenliste zugeklappt) = Hinweis in Grau.
+local function AddOwnSkill(tip)
+	local _, rank, maxRank, modifier, remembered = PickPocket.LockpickInfo and PickPocket.LockpickInfo()
+	if not rank or (maxRank or 0) <= 0 then return end
+	local text = ("%d / %d"):format(rank, maxRank)
+	if (modifier or 0) > 0 then text = text .. (" |cff40c040(+%d)|r"):format(modifier) end
+	if remembered then text = text .. " |cff808080(" .. L["LOCK_REMEMBERED"] .. ")|r" end
+	tip:AddDoubleLine(L["LOCK_OWN"], text, 1, 0.82, 0, 1, 1, 1)
+end
+
 local function SkillText(objectID)
 	local fixed = LOCK_SKILL[objectID]
 	if type(fixed) == "number" then return Colored(fixed, L["LOCK_MIN"]:format(fixed)) end
@@ -504,7 +515,10 @@ local function ShowTooltip(pin)
 	GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
 	GameTooltip:AddLine(spot.name or L["Chest"], 1, 1, 1)
 	local skill = SpotSkillText(spot)
-	if skill then GameTooltip:AddDoubleLine(L["Pick Lock"], skill, 1, 0.82, 0, 1, 1, 1) end
+	if skill then
+		GameTooltip:AddDoubleLine(L["Pick Lock"], skill, 1, 0.82, 0, 1, 1, 1)
+		AddOwnSkill(GameTooltip)
+	end
 	if spot.known then
 		GameTooltip:AddLine(L["CHEST_KNOWN"], 0.6, 0.6, 0.6, true)
 	else
@@ -883,6 +897,7 @@ local function OnTooltipSkill(tip)
 	if #texts == 0 then return end
 	local skill = table.concat(texts, " / ")
 	tip:AddDoubleLine(L["Pick Lock"], skill, 1, 0.82, 0, 1, 1, 1)
+	AddOwnSkill(tip)
 	inDebug = true
 	tip:Show()
 	inDebug = nil
@@ -895,6 +910,37 @@ if GameTooltip and GameTooltip.HookScript then
 		if not pcall(OnTooltipSkill, tip) then inDebug = nil end
 		local ok = pcall(OnTooltipDebug, tip)
 		if not ok then inDebug = nil end
+	end)
+end
+
+-- Eigener Wert auch am Zauber „Schloss knacken“ (Zauberbuch, Aktionsleiste) und an Kassetten aus
+-- der Liste (Beutel, Bank, Beute): Blizzard nennt dort nur die nötige Stufe.
+local PICK_LOCK = 1804
+
+local function OnSpellTip(tip, id)
+	if id == PICK_LOCK and PickPocket:IsEnabled() then AddOwnSkill(tip) end
+end
+
+local function OnItemTip(tip, id)
+	if id and BOXES[id] and PickPocket:IsEnabled() then AddOwnSkill(tip) end
+end
+
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Spell, function(tip, data)
+		pcall(OnSpellTip, tip, data and data.id)
+	end)
+	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tip, data)
+		pcall(OnItemTip, tip, data and data.id)
+	end)
+elseif GameTooltip and GameTooltip.HookScript then
+	-- Älterer Tooltip-Weg, falls der Client TooltipDataProcessor nicht hat.
+	pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipSetSpell", function(tip)
+		local _, id = tip:GetSpell()
+		pcall(OnSpellTip, tip, id)
+	end)
+	pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipSetItem", function(tip)
+		local _, link = tip:GetItem()
+		pcall(OnItemTip, tip, link and tonumber(link:match("item:(%d+)")))
 	end)
 end
 

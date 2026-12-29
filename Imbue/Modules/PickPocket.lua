@@ -989,6 +989,8 @@ Imbue.optionPages.pickPocket = {
 						PickPocket:Refresh()
 					end,
 				},
+				-- Kassetten per Rechtsklick in den Taschen knacken (Sven 2026-12-29), LockboxClick.lua.
+				boxClick = Toggle("boxClick", L["PP_BOXCLICK"], L["PP_BOXCLICK_DESC"], 4, nil, 1),
 			},
 		},
 		chat = {

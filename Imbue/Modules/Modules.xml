@@ -16,6 +16,8 @@
 	<!-- Mitgelieferte Truhen-Fundorte; vor JunkboxMap.lua. -->
 	<Script file="JunkboxData.lua"/>
 	<Script file="JunkboxMap.lua"/>
+	<!-- Rechtsklick auf verschlossene Kassetten in den Taschen wirkt Schloss knacken. -->
+	<Script file="LockboxClick.lua"/>
 	<!-- Rangleiste im Berufsfenster: Gifte mit Angeln-Füllung in Giftgrün. -->
 	<Script file="PoisonRankBar.lua"/>
 	<!-- Charakterhervorhebung/Silhouette nur beim Schleichen (CVars). -->

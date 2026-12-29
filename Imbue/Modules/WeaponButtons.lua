@@ -109,6 +109,13 @@ local POISON_ENCHANTS = {
 	[703] = true, [704] = true, [705] = true, [706] = true,                          -- Wund
 }
 
+-- Verzauberungs-IDs der Wetz- und Gewichtssteine, ebenso sprachunabhängig. Fehlte bisher: Erkannt
+-- wurde nur über „Geschärft“/„Beschwert“ im Tooltip oder über selbst Aufgelegtes.
+local STONE_ENCHANTS = {
+	[40] = true, [13] = true, [14] = true, [483] = true, [1643] = true, [2506] = true, -- Wetzsteine
+	[19] = true, [20] = true, [21] = true, [484] = true, [1703] = true,               -- Gewichtssteine
+}
+
 local function Identify(slot, remaining, enchantID)
 	local names = PoisonNames()
 	for _, text in ipairs(TooltipLines(slot)) do
@@ -117,11 +124,18 @@ local function Identify(slot, remaining, enchantID)
 		if hit then return hit.itemID, "poison" end
 	end
 	if enchantID and POISON_ENCHANTS[enchantID] then return nil, "poison" end
-	-- Steine nennt der Tooltip nur mit ihrer Wirkung (deDE „Geschärft“, Sven); Zeilenanfang genügt.
+	if enchantID and STONE_ENCHANTS[enchantID] then
+		local applied = Imbue.db.char.weaponsApplied
+		local memo = applied and applied[slot]
+		local known = memo and memo.kind == "stone" and math.abs(time() + remaining - memo.expires) < 120
+		return known and memo.itemID or nil, "stone"
+	end
+	-- Steine nennt der Tooltip nur mit ihrer Wirkung (deDE „Geschärft“, Sven); irgendwo in der Zeile,
+	-- falls der Client etwas voranstellt.
 	for _, text in ipairs(TooltipLines(slot)) do
 		for _, key in ipairs({ "ENCHANT_SHARPENED", "ENCHANT_WEIGHTED" }) do
 			local word = L[key]
-			if word and word ~= "" and text:sub(1, #word) == word then return nil, "stone" end
+			if word and word ~= "" and text:find(word, 1, true) then return nil, "stone" end
 		end
 	end
 	local applied = Imbue.db.char.weaponsApplied
@@ -130,6 +144,61 @@ local function Identify(slot, remaining, enchantID)
 	-- Ohne Treffer bleibt es offen (zählt als Gift). Die frühere Regel „kein Giftname = Stein“
 	-- machte Gifte zu Steinen, solange der Tooltip noch nicht aktuell war (Sven, 0.2.12).
 	return nil, nil
+end
+
+-- Stein neben dem Gift ------------------------------------------------------------------
+-- Im Forever-Client bleibt ein Stein neben dem Gift auf der Waffe, GetWeaponEnchantInfo meldet je
+-- Hand aber nur eine Verzauberung (dann das Gift). Die Steinzeit kommt dann aus der Tooltip-Zeile
+-- („Geschärft (+2 Schaden) (28 Min.)“) und, sekundengenau, aus dem gemerkten Ablaufzeitpunkt (Sven).
+
+-- Dauer in Klammern: Zahl + Einheit (deDE Sek./Min./Std., enUS sec/min/hour[s]).
+local function ParseDuration(text)
+	local value, unit
+	for v, u in text:gmatch("%((%d+)%s*([^%d%s%)]+)%)") do value, unit = tonumber(v), u:lower() end
+	if not value then return nil end
+	local first = unit:sub(1, 1)
+	if first == "h" or unit:sub(1, 2) == "st" then return value * 3600 end
+	if first == "m" then return value * 60 end
+	if first == "s" then return value end
+	return nil
+end
+
+local stoneCache = {}
+-- true/false (Steinzeile im Tooltip?) und deren Dauer in Sekunden; je Platz höchstens einmal pro Sekunde gelesen.
+local function StoneLine(slot)
+	local c, now = stoneCache[slot], GetTime()
+	if c and now - c.at < 1 then return c.found, c.seconds end
+	local found, seconds = false, nil
+	for _, text in ipairs(TooltipLines(slot)) do
+		for _, key in ipairs({ "ENCHANT_SHARPENED", "ENCHANT_WEIGHTED" }) do
+			local word = L[key]
+			if word and word ~= "" and text:find(word, 1, true) then
+				found, seconds = true, ParseDuration(text)
+			end
+		end
+	end
+	stoneCache[slot] = { at = now, found = found, seconds = seconds }
+	return found, seconds
+end
+
+local function StoneMemo(slot, itemID, expires)
+	Imbue.db.char.weaponsStone = Imbue.db.char.weaponsStone or {}
+	Imbue.db.char.weaponsStone[slot] = { itemID = itemID, expires = expires }
+end
+
+-- Restzeit (s) und Item des Steins oder nil.
+local function StoneRemaining(s, remaining)
+	local memos = Imbue.db.char.weaponsStone
+	local memo = memos and memos[s.slot]
+	if s.activeKind == "stone" then return remaining, s.activeItem or (memo and memo.itemID) end
+	local found, seconds = StoneLine(s.slot)
+	if not found then return nil end
+	local left = memo and memo.expires - time()
+	if left and left <= 0 then left = nil end
+	-- Tooltip zeigt nur volle Minuten; der gemerkte Wert ist genauer, solange er dazu passt.
+	if seconds and left and math.abs(left - seconds) <= 90 then return left, memo.itemID end
+	if seconds then return seconds, nil end
+	return left, left and memo.itemID or nil
 end
 
 -- Zustand je Hand -----------------------------------------------------------------
@@ -293,9 +362,13 @@ local function UpdateButton(hand)
 
 	-- Sofort nach dem Auflegen merken, was es war (für Steine, die der Tooltip nicht nennt).
 	local p = pending[s.slot]
-	if p and remaining and GetTime() - p.at < 15 and remaining > (p.before or -1) + 5 then
+	-- Erkannt am Sprung der Restzeit oder an einer neuen Verzauberungs-ID. Nur der Sprung reichte
+	-- nicht: Stein (30 Min.) auf ein Gift mit mehr Restzeit (bis 60 Min.) lässt die Zeit fallen (Sven).
+	if p and remaining and GetTime() - p.at < 15
+		and (remaining > (p.before or -1) + 5 or (enchantID and enchantID ~= p.beforeID)) then
 		Imbue.db.char.weaponsApplied = Imbue.db.char.weaponsApplied or {}
 		Imbue.db.char.weaponsApplied[s.slot] = { itemID = p.itemID, kind = p.kind, expires = time() + remaining }
+		if p.kind == "stone" then StoneMemo(s.slot, p.itemID, time() + remaining) end
 		pending[s.slot] = nil
 		s.identified = nil
 	end
@@ -306,6 +379,11 @@ local function UpdateButton(hand)
 	if remaining and (enchantID ~= s.identEnchant or (s.lastRemaining and remaining > s.lastRemaining + 5)) then
 		s.identified, s.identUntil = nil, now + 3
 	end
+	-- Noch unbekannte Art alle 2 s neu prüfen: Lag beim ersten Lesen der Tooltip noch nicht vor,
+	-- blieb ein Stein sonst dauerhaft „Gift“ und seine Restzeit fehlte in der Steinansicht (Sven).
+	if remaining and s.activeKind == nil and now >= (s.identRetry or 0) then
+		s.identified, s.identRetry = nil, now + 2
+	end
 	if remaining and (s.identified == nil or now < (s.identUntil or 0)) then
 		s.activeItem, s.activeKind = Identify(s.slot, remaining, enchantID)
 		s.identified, s.identEnchant = true, enchantID
@@ -313,6 +391,13 @@ local function UpdateButton(hand)
 		s.activeItem, s.activeKind, s.identified, s.identEnchant = nil, nil, nil, nil
 	end
 	s.lastRemaining = remaining
+	-- Solange der Stein allein aufliegt, ist seine Zeit exakt bekannt: für später merken,
+	-- auch wenn er aus den Taschen statt über den Knopf aufgelegt wurde.
+	if remaining and s.activeKind == "stone" then
+		local memos = Imbue.db.char.weaponsStone
+		local old = memos and memos[s.slot]
+		StoneMemo(s.slot, s.activeItem or (old and old.itemID), time() + remaining)
+	end
 
 	local icon, count, usable
 	if showStone then
@@ -325,15 +410,21 @@ local function UpdateButton(hand)
 	-- Restzeit nur zu dem, was die Ansicht zeigt (Sven): Giftansicht = Restzeit des Gifts,
 	-- Steinansicht (Shift oder ohne Gifte) = Restzeit des Steins. Unbekanntes zählt als Gift.
 	local activeIsStone = s.activeKind == "stone"
-	local shown = remaining and (showStone and activeIsStone or not showStone and not activeIsStone) and remaining or nil
+	local shown, shownItem
+	if showStone then
+		shown, shownItem = StoneRemaining(s, remaining)
+	elseif remaining and not activeIsStone then
+		shown, shownItem = remaining, s.activeItem
+	end
 	-- Liegt das Gezeigte auf, zeigt der Knopf genau dieses Item.
 	if shown then
-		icon = (s.activeItem and Weapons.ItemIcon(s.activeItem)) or icon
+		icon = (shownItem and Weapons.ItemIcon(shownItem)) or icon
 	end
 	if not icon then icon = GetInventoryItemTexture("player", s.slot) or 134400 end
 	-- Ohne passenden Stein bzw. ohne gelerntes Gift gibt es nichts zu zählen.
 	local countable = showStone and s.stoneKind ~= nil or not showStone and s.entry ~= nil
 	local low = remaining and remaining <= (db().warnSeconds or 300)
+	local shownLow = shown and shown <= (db().warnSeconds or 300)
 	if low then
 		-- Während gerade aufgelegt wird (bis 15 s), meldet der Client noch die alte Restzeit: keine Warnung.
 		local applying = pending[s.slot] and GetTime() - pending[s.slot].at < 15
@@ -347,7 +438,7 @@ local function UpdateButton(hand)
 	end
 	Weapons.Paint(b, {
 		icon = icon, usable = usable, count = count, countable = countable, remaining = shown,
-		poisoned = shown ~= nil and not activeIsStone, low = shown and low, charges = charges,
+		poisoned = shown ~= nil and not showStone, low = shownLow, charges = charges,
 	})
 	b.chargeCount = charges
 	b.remaining = remaining
@@ -394,6 +485,22 @@ local function ShowTooltip(b)
 		if (b.chargeCount or 0) > 0 then GameTooltip:AddLine(L["Charges: %d"]:format(b.chargeCount), 0.8, 0.8, 0.8) end
 	else
 		GameTooltip:AddLine(L["Nothing applied"], 0.6, 0.6, 0.6)
+	end
+	-- Debug (/imbue debug): was die Erkennung sieht, grau wie der Debug-Tooltip der Weltobjekte.
+	if Imbue:IsDebug() then
+		local remaining, charges, enchantID = EnchantInfo(s.slot)
+		GameTooltip:AddLine(("[Imbue] ID %s, %s s, %s, Art %s"):format(tostring(enchantID),
+			remaining and math.floor(remaining) or "-", tostring(charges), tostring(s.activeKind)), 0.6, 0.6, 0.6)
+		local found, seconds = StoneLine(s.slot)
+		local stone = StoneRemaining(s, remaining)
+		GameTooltip:AddLine(("[Imbue] Stein: Zeile %s, Tooltip %s s, Anzeige %s s"):format(tostring(found),
+			tostring(seconds), stone and math.floor(stone) or "-"), 0.6, 0.6, 0.6)
+		local memo = Imbue.db.char.weaponsApplied and Imbue.db.char.weaponsApplied[s.slot]
+		if memo then
+			GameTooltip:AddLine(("[Imbue] gemerkt %s %s, %d s"):format(tostring(memo.kind), tostring(memo.itemID),
+				memo.expires - time()), 0.6, 0.6, 0.6)
+		end
+		for _, text in ipairs(TooltipLines(s.slot)) do GameTooltip:AddLine("[Imbue] " .. text, 0.6, 0.6, 0.6) end
 	end
 	GameTooltip:AddLine(" ")
 	local leftItem = s.stoneOnly and s.stone or s.poison
@@ -727,7 +834,8 @@ local function CreateHandButton(hand)
 		local stone = IsShiftKeyDown() or s.stoneOnly
 		local itemID = stone and s.stone or s.poison
 		if itemID then
-			pending[s.slot] = { itemID = itemID, kind = stone and "stone" or "poison", at = GetTime(), before = EnchantInfo(s.slot) }
+			local before, _, beforeID = EnchantInfo(s.slot)
+			pending[s.slot] = { itemID = itemID, kind = stone and "stone" or "poison", at = GetTime(), before = before, beforeID = beforeID }
 		end
 	end)
 	b:SetScript("PostClick", function(self, button, down)

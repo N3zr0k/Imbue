@@ -1,5 +1,14 @@
 # Bugfixes
 
+## 0.5.3-beta.1
+- Steinzeit verschwand, sobald ein Gift auf die Waffe kam (Sven): Im Forever-Client bleibt der Stein neben dem Gift bestehen, GetWeaponEnchantInfo meldet je Hand aber nur eine Verzauberung. Die Steinansicht liest die Steinzeit jetzt aus der Tooltip-Zeile („Geschärft … (28 Min.)“) und nimmt den gemerkten Ablaufzeitpunkt des Steins für Sekunden.
+
+## 0.5.2-beta.1
+- Restzeit des Steins fehlte weiterhin in der Steinansicht (Sven): Ein selbst aufgelegter Stein wurde nur gemerkt, wenn die Restzeit dabei stieg. Auf einem Gift mit mehr Restzeit (bis 60 Min.) fiel sie aber auf 30 Min. Jetzt zählt auch eine neue Verzauberungs-ID. „Geschärft“/„Beschwert“ wird überall in der Tooltip-Zeile gesucht. Mit /imbue debug zeigt der Knopf-Tooltip, was die Erkennung sieht.
+
+## 0.5.1-beta.1
+- Restzeit von Wetz- und Gewichtsstein fehlte in der Steinansicht (Shift gedrückt, Sven): Den Stein erkannte Imbue nur am Tooltip („Geschärft“/„Beschwert“) oder wenn es ihn selbst aufgelegt hatte. Lag der Tooltip beim ersten Lesen noch nicht vor, galt der Stein dauerhaft als Gift. Jetzt erkennt Imbue Steine zusätzlich an ihrer Verzauberungs-ID und prüft eine unbekannte Art alle 2 s neu.
+
 ## 0.3.5-beta.1
 - Klick aufs Spielerporträt schaltete Schleichen nicht (Sven): Der sichere Knopf hörte nur auf Loslassen, der Client löst bei „Aktion beim Drücken“ aber beim Drücken aus; außerdem lag er womöglich unter den Kind-Frames des Spielerfensters. Jetzt Drücken und Loslassen wie bei den Waffenknöpfen, deutlich höhere Ebene, Lage nach dem Einloggen neu gemessen.
 

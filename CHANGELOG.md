@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.3-latest.1
+
+### Pick Pocket
+- Right-click a locked box in your bags to cast Pick Lock on it (option, on by default)
+- Tooltips with a lockpicking level (map pins, world chests, Pick Lock, lockboxes) also show your own lockpicking skill
+
+### Fixed
+- Remaining time of sharpening stones and weightstones was missing in the stone view (Shift), also while a poison is applied on top
+
 ## 0.4.0-latest.2
 
 ### General

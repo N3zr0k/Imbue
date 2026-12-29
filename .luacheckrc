@@ -20,6 +20,8 @@ read_globals = {
 	"C_AddOns", "GetAddOnMetadata", "GetBuildInfo", "GetWeaponEnchantInfo",
 	"InCombatLockdown", "Settings", "InterfaceOptionsFrame_OpenToCategory",
 	"GameTooltip", "TooltipDataProcessor", "C_TooltipInfo",
+	-- LockboxClick.lua
+	"IsModifiedClick", "HandleModifiedItemClick", "GetScreenWidth", "PickupContainerItem", "GetContainerItemLink", "LOCKED",
 	"CreateFrame", "UIParent", "UnitClass", "UnitIsUnit", "UnitPower", "UnitPowerMax",
 	"GetComboPoints", "UnitIsDead", "C_Timer", "IsPlayerSpell", "IsSpellKnown", "GetActionInfo", "GetSpellInfo", "IsUsableSpell", "GetSpellCooldown", "SetPortraitToTexture", "SetPortraitTexture", "C_NamePlate", "Enum", "unpack", "C_Texture", "C_UnitAuras", "UnitAura", "UnitCanAttack", "GetTime", "issecretvalue", "WOW_PROJECT_ID", "UnitExists", "UnitGUID", "C_Spell", "GetSpellDescription", "GetSpellTexture", "C_CVar", "GetCVar", "NamePlateSetupOptions", "NamePlateEnemyFrameOptions", "NamePlateConstants", "CVarCallbackRegistry", "NamePlateDriverFrame", "UnitLevel", "EnumerateFrames", "C_XMLUtil", "GetSkillLineInfo", "GetNumSkillLines", "Professions", "ProfessionsRankBarMixin", "ShowProfessionsFrame", "HideUIPanel", "IsAddOnLoaded", "C_AddOns", "hooksecurefunc", "ProfessionsFrame", "PanelTemplates_TabResize", "PanelTemplates_SelectTab", "PanelTemplates_DeselectTab", "SetTextureWithAddressModeOptions",
 	"UnitName", "GetRealmName", "GetRealZoneText", "C_Item", "GetItemInfo", "GetNumLootItems", "GetLootSlotLink", "GetLootSlotInfo", "GetMoney", "IsStealthed", "SPELL_FAILED_TARGET_NO_POCKETS", "ERR_ALREADY_PICKPOCKETED", "time", "date", "wipe", "tinsert", "UISpecialFrames", "BackdropTemplateMixin", "ITEM_QUALITY_COLORS", "RAID_CLASS_COLORS", "IsShiftKeyDown", "Minimap", "GetCursorPosition",
