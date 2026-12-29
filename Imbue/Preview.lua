@@ -7,7 +7,7 @@ local Imbue, L = ns.Imbue, ns.L
 -- Spieleinstellungen (Oberfläche › Namen) ergeben, das Classic-Zielfenster und einen Aktionsknopf.
 -- Kontrollbalken, Kombopunkte und Aufleuchten kommen aus den Modulen selbst, damit die Vorschau
 -- genau so aussieht wie im Spiel. Eingebunden als dialogControl einer "description";
--- deren Name wählt die Szene: "cc", "combo" oder "weapons".
+-- deren Name wählt die Szene: "cc", "combo", "weapons" oder "stealth".
 local AceGUI = LibStub("AceGUI-3.0", true)
 if not AceGUI then return end
 
@@ -604,6 +604,17 @@ local function RoundMask(tex)
 	pcall(tex.AddMaskTexture, tex, mask)
 end
 
+-- Runde Maske am Porträt (nicht an der Textur): größerer Rauch wird am Porträtrand abgeschnitten.
+local function PortraitMask(tex, portrait)
+	if not (tex and tex.AddMaskTexture) then return end
+	local parent = tex:GetParent()
+	local ok, mask = pcall(parent.CreateMaskTexture, parent)
+	if not ok or not mask then return end
+	pcall(mask.SetTexture, mask, PORTRAIT_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	mask:SetAllPoints(portrait)
+	pcall(tex.AddMaskTexture, tex, mask)
+end
+
 local UnitFramePreview = {}
 Imbue.UnitFramePreview = UnitFramePreview
 
@@ -1171,6 +1182,74 @@ scenes.weapons = {
 	end,
 }
 
+-- Schleichen: Spielerfenster-Attrappe wechselt zwischen normal und schleichend. Mit der Option
+-- „Schleichen im Porträt“ zeigt das Porträt dann das Schleichen-Symbol, wie im Spiel.
+local STEALTH_PHASE, STEALTH_CYCLE = 2.5, 8.5 -- Schleichen-Phase = zwei langsame Rauchdurchläufe
+
+scenes.stealth = {
+	Start = function(self)
+		local pf = self.player
+		pf:Refresh()
+		if not pf.stealthIcon then
+			-- Eigene runde Textur über dem Porträt der Attrappe (Ebene wie das Porträt, darüber).
+			local icon = pf.body:CreateTexture(nil, "BACKGROUND", nil, 2)
+			icon:SetAllPoints(pf.portrait)
+			icon:SetTexture(SpellIcon(1856)) -- Verschwinden, wie im Spiel
+			RoundMask(icon)
+			icon:Hide()
+			pf.stealthIcon = icon
+			-- Rauch wie im Spiel: über dem Porträt, unter dem Rahmen (pf.art liegt höher).
+			local smoke = pf.body:CreateTexture(nil, "BACKGROUND", nil, 3)
+			smoke:SetPoint("CENTER", pf.portrait, "CENTER")
+			local stealth = Module("Stealth")
+			PortraitMask(smoke, pf.portrait)
+			smoke:Hide()
+			pf.smoke = smoke
+			-- Zweite Lage für die weiche Überblendung (Stealth.SmokeBlend).
+			local smoke2 = pf.body:CreateTexture(nil, "BACKGROUND", nil, 3)
+			smoke2:SetPoint("CENTER", pf.portrait, "CENTER")
+			PortraitMask(smoke2, pf.portrait)
+			smoke2:Hide()
+			pf.smoke2 = smoke2
+		end
+		self.cycleStart = GetTime()
+		self.stealthPhase = nil
+		scenes.stealth.Layout(self, self.frame:GetWidth())
+		scenes.stealth.Tick(self, self.cycleStart)
+	end,
+	Tick = function(self, now)
+		local stealth = Module("Stealth")
+		local pf = self.player
+		if not (stealth and pf.stealthIcon) then return end
+		local opts = Imbue.db.profile.stealth
+		local stealthed = ((now - (self.cycleStart or now)) % STEALTH_CYCLE) >= STEALTH_PHASE
+		local active = stealthed and opts.enabled and opts.portraitIcon
+		local style = opts.portraitStyle or "smoke"
+		pf:SetAlpha((opts.enabled and (opts.portraitIcon or opts.portraitClick or opts.portraitGray)) and 1 or 0.35)
+		pf.stealthIcon:SetShown(active and style ~= "smoke" or false)
+		pf.portrait:SetDesaturated(stealthed and opts.enabled and opts.portraitGray and true or false)
+		pf.stealthIcon:SetDesaturated(stealthed and opts.enabled and opts.portraitGray and true or false)
+		local showSmoke = active and style ~= "icon" and stealth.SMOKE
+		pf.smoke:SetShown(showSmoke and true or false)
+		pf.smoke2:SetShown(showSmoke and true or false)
+		if showSmoke then
+			stealth.SmokeBlend(pf.smoke, pf.smoke2, now - (self.cycleStart or now) - STEALTH_PHASE, pf.portrait)
+		end
+		if stealthed ~= self.stealthPhase then
+			self.stealthPhase = stealthed
+			local text = L[stealthed and "PREVIEW_STEALTH_ON" or "PREVIEW_STEALTH_OFF"]
+			if opts.enabled and opts.portraitClick then text = text .. "\n|cff9aa3ad" .. L["PREVIEW_STEALTH_CLICK"] .. "|r" end
+			self.weaponState:SetText(text)
+		end
+	end,
+	Layout = function(self)
+		self.player:ClearAllPoints()
+		self.player:SetPoint("CENTER", self.frame, "CENTER", 0, 18)
+		self.weaponState:ClearAllPoints()
+		self.weaponState:SetPoint("TOP", self.player, "BOTTOM", 0, -18)
+	end,
+}
+
 -- Widget ---------------------------------------------------------------------
 
 -- Live-Vorschau an den echten Frames beenden (Seite geschlossen oder gewechselt).
@@ -1185,13 +1264,13 @@ local function ShowScene(self)
 	local mode = self.mode
 	StopLive(mode)
 	self.plate:SetShown(mode == "cc" or mode == "combo")
-	self.player:SetShown(false)
+	self.player:SetShown(mode == "stealth")
 	if mode == "cc" then self.target:Refresh() end
 	self.target:SetShown(mode == "cc")
 	self.button:SetShown(mode == "cc")
 	self.hands.mainHand:SetShown(mode == "weapons")
 	self.hands.offHand:SetShown(mode == "weapons")
-	self.weaponState:SetShown(mode == "weapons")
+	self.weaponState:SetShown(mode == "weapons" or mode == "stealth")
 	if self.pips then self.pips:Hide() end
 	if self.playerPips then self.playerPips:Hide() end
 	if mode ~= "cc" then

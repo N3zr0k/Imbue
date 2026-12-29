@@ -17,11 +17,14 @@ Stand 0.1.103-alpha.1. Die API ist bis 1.0 nicht stabil.
 | `Imbue:GetTargetFrameHealthBar()` | Lebensbalken des Blizzard-Zielfensters (oder `nil`) |
 | `Imbue:GetTargetFrameManaBar()` | Energie-/Manabalken des Blizzard-Zielfensters (oder `nil`) |
 | `Imbue:GetTargetFramePortrait()` | Porträt-Textur des Blizzard-Zielfensters (oder `nil`) |
+| `Imbue:GetPlayerFramePortrait()` | Porträt-Textur des Blizzard-Spielerfensters (oder `nil`) |
 | `Imbue:PrintDiagnostics()` | Gibt Client-Build, APIs, Events und Waffenstatus aus |
 | `Imbue.defaults` | AceDB-Defaults; Module ergänzen `defaults.profile` beim Laden |
 | `Imbue:ColoredName()`, `Imbue:IconMarkup(size)`, `Imbue.ICON`, `Imbue.COLORS` | Name IMBUE mit grünem U, eingebettetes Symbol, Markenfarben |
 | `Imbue.optionPages` | AceConfig-Gruppen, je eine Seite in der Seitenleiste; `arg = { status = fn, summary = fn, icon, color (Hex), setStatus = fn(value), soon = bool }` füllt die Modulkarte der Übersicht (Schalter nur mit `setStatus`) (`generalOptions` ist ein Alias) |
 | `Imbue:RefreshOptions()` | Optionen neu zeichnen |
+| `Imbue:ShowHelp()`, `Imbue:SetShowHelp(enabled)` | Schalter Allgemein › Hilfetexte (`db.global.showHelp`, Standard an) |
+| `Imbue:HelpText(text, order, extraHidden)` | AceConfig-Eintrag: graue kleine Hilfezeile, nur sichtbar mit Hilfetexten; `text` String oder Funktion, `extraHidden` optionale Funktion |
 | `Imbue:GetNameplateSettings()` | Namensschild-Spieleinstellungen: `larger`, `horizontal`, `vertical`, `global`, `selected` |
 | `Imbue:GetNameplateMetrics()` | Breite, Lebensbalkenhöhe, Skalierung und Textur eines Namensschilds (gemessen oder aus den Einstellungen); bei sichtbarem Namensschild zusätzlich `source` (Lebensbalken), `ratio`, `unitFrame` als Vorlage für die Vorschau |
 | `Imbue:OpenOptions(page)` | Öffnet die Übersicht oder mit Seitenschlüssel (z. B. `"crowdControl"`) den Unterpunkt |

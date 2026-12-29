@@ -1,6 +1,6 @@
 # Lint, Paket und Veröffentlichung für Imbue.
 #
-# Ablauf (siehe CLAUDE.md, „Befehle / Release“):
+# Ablauf (siehe DEVELOPER.md, Abschnitt „Release (CI)“):
 #   - Jeder Push und jeder Pull Request läuft durch luacheck.
 #   - Auf main gilt: Ist die Version aus Imbue/Imbue.toc noch nicht als Tag vorhanden und der Lint
 #     grün, setzt die CI den Tag, baut das Paket mit dem BigWigs-Packager und veröffentlicht es.
@@ -63,8 +63,8 @@ jobs:
           CATCHUP: ${{ github.event_name == 'workflow_dispatch' && inputs.curseforge_nachholen }}
         run: |
           v=$(sed -n 's/^## Version:[[:space:]]*//p' Imbue/Imbue.toc | tr -d '\r' | head -n1)
-          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|release)\.[0-9]+)?$ ]]; then
-            echo "::error file=Imbue/Imbue.toc::Version '$v' passt nicht zum Schema x.y.z[-alpha.N|-beta.N|-release.N]"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|latest)\.[0-9]+)?$ ]]; then
+            echo "::error file=Imbue/Imbue.toc::Version '$v' passt nicht zum Schema x.y.z[-alpha.N|-beta.N|-latest.N]"
             exit 1
           fi
           case "$v" in

@@ -82,7 +82,8 @@ end
 Imbue.OverviewCommandRows = CommandRows
 
 local function BottomHeight()
-	return math.max(96, 40 + #CommandRows() * 18)
+	-- Allgemein hat zwei Schalter mit Beschreibung (Debug, Hilfetexte).
+	return math.max(150, 40 + #CommandRows() * 18)
 end
 
 -- Teile ---------------------------------------------------------------------------
@@ -176,6 +177,12 @@ local function DrawGeneral(w)
 	p.switch:SetScript("OnClick", function()
 		Imbue:SetDebug(not Imbue:IsDebug())
 		Imbue:RefreshOptions()
+	end)
+	p.helpLabel:SetText(L["Help texts"])
+	p.helpDesc:SetText(L["HELP_DESC"])
+	p.helpSwitch:SetOn(Imbue:ShowHelp())
+	p.helpSwitch:SetScript("OnClick", function()
+		Imbue:SetShowHelp(not Imbue:ShowHelp())
 	end)
 end
 
@@ -297,6 +304,14 @@ local function BuildGeneral(frame)
 	p.desc:SetPoint("TOPLEFT", p.switch, "BOTTOMLEFT", 4, -2)
 	p.desc:SetPoint("RIGHT", root, "RIGHT", -14, 0)
 	if p.desc.SetWordWrap then p.desc:SetWordWrap(true) end
+	p.helpSwitch = CreateSwitch(root)
+	p.helpSwitch:SetPoint("TOPLEFT", p.desc, "BOTTOMLEFT", -4, -8)
+	p.helpLabel = Font(root, "GameFontHighlight")
+	p.helpLabel:SetPoint("LEFT", p.helpSwitch, "RIGHT", 2, 0)
+	p.helpDesc = Font(root, "GameFontHighlightSmall", C.muted)
+	p.helpDesc:SetPoint("TOPLEFT", p.helpSwitch, "BOTTOMLEFT", 4, -2)
+	p.helpDesc:SetPoint("RIGHT", root, "RIGHT", -14, 0)
+	if p.helpDesc.SetWordWrap then p.helpDesc:SetWordWrap(true) end
 	return p
 end
 

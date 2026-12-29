@@ -1,5 +1,11 @@
 # Bugfixes
 
+## 0.3.5-beta.1
+- Klick aufs Spielerporträt schaltete Schleichen nicht (Sven): Der sichere Knopf hörte nur auf Loslassen, der Client löst bei „Aktion beim Drücken“ aber beim Drücken aus; außerdem lag er womöglich unter den Kind-Frames des Spielerfensters. Jetzt Drücken und Loslassen wie bei den Waffenknöpfen, deutlich höhere Ebene, Lage nach dem Einloggen neu gemessen.
+
+## 0.3.2-beta.1
+- Lua-Fehler beim Einschalten von „Klick aufs Porträt schaltet Schleichen“ (Stealth.lua:216, „Cannot anchor protected frames to regions“, Sven): Der sichere Klickknopf hing direkt an der Porträt-Textur. Jetzt hängt er am Spielerfenster, an der gemessenen Stelle des Porträts.
+
 ## 0.2.32-beta.1
 - GatherMate2-Truhen kamen nach dem Ausschalten der Imbue-Truhen nicht zurück (Sven): Imbue schaltete sie erst wieder ein, wenn Minimap UND Weltkarte aus waren. Jetzt hängt es an der Weltkarte (Imbue-Knopf an der Karte).
 

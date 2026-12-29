@@ -160,6 +160,35 @@ function Imbue:SetupOptions()
 	AceConfigDialog:SetDefaultSize(ADDON_NAME, 900, 720)
 end
 
+-- Hilfetexte (Allgemein › Hilfetexte): graue kleine Zeile unter einer Option, nur sichtbar, wenn
+-- eingeschaltet. Die Tooltips (desc) bleiben davon unberührt.
+function Imbue:ShowHelp()
+	return not self.db or self.db.global.showHelp ~= false
+end
+
+function Imbue:SetShowHelp(enabled)
+	self.db.global.showHelp = enabled and true or false
+	self:RefreshOptions()
+end
+
+-- text: Locale-Schlüssel-Ergebnis oder Funktion; extraHidden: weitere Bedingung zum Ausblenden.
+function Imbue:HelpText(text, order, extraHidden)
+	return {
+		type = "description",
+		name = function()
+			local value = type(text) == "function" and text() or text
+			return ("|cff%s%s|r"):format(self.COLORS.muted, value or "")
+		end,
+		fontSize = "small",
+		width = "full",
+		order = order,
+		hidden = function()
+			if not self:ShowHelp() then return true end
+			return extraHidden and extraHidden() or false
+		end,
+	}
+end
+
 -- Neu zeichnen, z. B. nach einem Klick auf ein Zaubersymbol.
 function Imbue:RefreshOptions()
 	local registry = LibStub("AceConfigRegistry-3.0", true)

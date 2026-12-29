@@ -28,6 +28,8 @@ local defaults = {
 	global = {
 		-- Debug ist ein Entwicklerschalter und soll nicht mit dem Profil wechseln.
 		debug = false,
+		-- Graue Hilfetexte unter den Optionen (Allgemein › Hilfetexte); gilt für alle Profile.
+		showHelp = true,
 	},
 	profile = {},
 }
@@ -182,6 +184,13 @@ function Imbue:FindUnitFrame(unit)
 		end
 	end
 	return best
+end
+
+-- Porträt des Blizzard-Spielerfensters (Textur): Classic global, Retail nur über den Pfad.
+function Imbue:GetPlayerFramePortrait()
+	if _G.PlayerPortrait then return _G.PlayerPortrait end
+	local container = _G.PlayerFrame and _G.PlayerFrame.PlayerFrameContainer
+	return container and container.PlayerPortrait or nil
 end
 
 -- Porträt des Blizzard-Zielfensters (Textur): Classic global, Retail nur über den Pfad.

@@ -1,6 +1,23 @@
 # Changelog
 
-## 0.3.0-release.1
+## 0.4.0-latest.1
+
+### General
+- Help texts: new switch "Help texts" on the overview (on by default) shows short grey explanations below options
+
+### Stealth
+- Left-click on the player portrait toggles Stealth (option)
+- Portrait while stealthed: smoke over the portrait (under the frame border), the Vanish icon, or both; portrait desaturated (option)
+- Eight smoke styles from the game files, size and strength adjustable per style
+- Own key to enter Stealth (default Shift + mouse button 3), shown in plain text; conflicts with existing bindings are reported, never overwritten
+- Screen edge vignette while stealthed: colour, intensity and width adjustable, fades in and out smoothly
+- Preview for the portrait functions on the options page
+
+### Fixed
+- Turning on the portrait click caused a Lua error (protected frame anchored to a texture)
+- Clicking the portrait did not toggle Stealth with "cast on key down"
+
+## 0.3.0-latest.2
 
 First release. Lists what Imbue can do; all alpha and beta steps up to 0.2.36 are folded in.
 
