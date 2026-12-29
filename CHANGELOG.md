@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.8-latest.1
+
+### Weapons
+- Applied sharpening stone or weightstone shows a glowing white border with a sparkle in the stone view
+- When the stone runs out before the poison, the button switches to the stone on its own and pulses white; left-click then applies the stone
+- Green warning in the middle of the screen when combat starts without poison on a weapon (option, on by default)
+
+### Fixed
+- The line with your own lockpicking skill never appeared in map pin, chest and lockbox tooltips
+
 ## 0.5.3-latest.1
 
 ### Pick Pocket

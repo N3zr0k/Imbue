@@ -215,7 +215,9 @@ end
 -- Eigener Schlossknacken-Wert unter jeder Stufenangabe (Sven 2026-12-29), damit der Vergleich
 -- ohne Blick ins Berufsfenster geht. Nur gemerkt (Fertigkeitenliste zugeklappt) = Hinweis in Grau.
 local function AddOwnSkill(tip)
-	local _, rank, maxRank, modifier, remembered = PickPocket.LockpickInfo and PickPocket.LockpickInfo()
+	-- Nicht „A and A()“: das kürzt auf einen Rückgabewert, dann blieb die Zeile immer leer.
+	if not PickPocket.LockpickInfo then return end
+	local _, rank, maxRank, modifier, remembered = PickPocket.LockpickInfo()
 	if not rank or (maxRank or 0) <= 0 then return end
 	local text = ("%d / %d"):format(rank, maxRank)
 	if (modifier or 0) > 0 then text = text .. (" |cff40c040(+%d)|r"):format(modifier) end

@@ -2,7 +2,7 @@
 
 Imbue legt Waffenverzauberungen mit einem Klick auf und behält sie im Blick: Gifte, Wetzsteine, Gewichtssteine, Öle und Schamanen-Imbues. Das Addon ist für **WoW Forever** gebaut und läuft eigenständig, ohne andere Addons.
 
-> **Status:** 0.5.3-latest.1 – Release (neu: verschlossene Kassetten per Rechtsklick in den Taschen knacken, eigener Schlossknacken-Wert in den Tooltips; Restdauer von Wetz- und Gewichtsstein in der Shift-Ansicht, auch neben einem Gift). Enthalten: Kombopunkte, Kontrolleffekte, Waffenknöpfe (Gifte und Wetzsteine mit einem Klick), Taschendiebstahl- und Schlossknacken-Statistik mit Truhen auf Minimap und Weltkarte, das Modul Schleichen und ein giftgrüner Rangbalken für Gifte im Berufsfenster. Imbue lädt nur bei Schurken.
+> **Status:** 0.5.8-latest.1 – Release (neu: weißer Steinrahmen mit Funkeln, Stein rückt vor dem Ablaufen mit weißem Pulsieren nach vorn, Warnung bei Kampfbeginn ohne Gift; Giftschaden-Zahlen als Test im Debug-Modus). Enthalten: Kombopunkte, Kontrolleffekte, Waffenknöpfe (Gifte und Wetzsteine mit einem Klick), Taschendiebstahl- und Schlossknacken-Statistik mit Truhen auf Minimap und Weltkarte, das Modul Schleichen und ein giftgrüner Rangbalken für Gifte im Berufsfenster. Imbue lädt nur bei Schurken.
 
 ## Installation
 
@@ -54,7 +54,7 @@ Zwei Knöpfe im Stil der Aktionsleiste: links die Waffenhand, rechts die Schildh
 - **Rechtsklick** öffnet die Giftauswahl. Sie klappt je nach Lage der Knöpfe nach oben, unten, links oder rechts auf. Im Kampf gilt eine neue Auswahl erst nach dem Kampf.
 - **Alt+Ziehen** verschiebt beide Knöpfe zusammen, außer die Position ist in den Optionen fixiert.
 
-Liegt ein Gift auf, zeigt der Knopf dieses Gift mit giftgrünem Rahmen und die Restzeit in der Mitte. Unten rechts steht, wie oft du noch auflegen kannst. Fehlt der Vorrat, wird der Knopf dunkel wie eine nicht nutzbare Fähigkeit. Läuft das Gift bald ab, warnt Imbue wahlweise mit pulsierendem Rahmen (grüner Verlauf nach innen), Bildschirmmeldung und Chatnachricht; ab welcher Restzeit, stellst du in Minuten und Sekunden ein (0:05 bis 15:00).
+Liegt ein Gift auf, zeigt der Knopf dieses Gift mit giftgrünem Rahmen und die Restzeit in der Mitte. Mit gedrückter Shift-Taste zeigt er den Wetz- oder Gewichtsstein; liegt der auf, leuchtet der Rahmen weiß mit einem Funkeln oben rechts, und in der Mitte steht die Restzeit des Steins (auch wenn zusätzlich ein Gift aufliegt). Läuft der Stein bald ab (Warnschwelle), das Gift aber länger, rückt der Stein auch ohne Shift nach vorn und pulsiert weiß; ein Linksklick legt dann den Stein nach (im Kampf erst nach dem Kampf umgestellt). Unten rechts steht, wie oft du noch auflegen kannst. Fehlt der Vorrat, wird der Knopf dunkel wie eine nicht nutzbare Fähigkeit. Läuft das Gift bald ab, warnt Imbue wahlweise mit pulsierendem Rahmen (grüner Verlauf nach innen), Bildschirmmeldung und Chatnachricht; ab welcher Restzeit, stellst du in Minuten und Sekunden ein (0:05 bis 15:00). Beginnt ein Kampf und liegt auf einer Waffe kein Gift, erscheint in der Bildschirmmitte eine grüne Meldung wie bei einer Schlachtzugswarnung (Option **Kein Gift bei Kampfbeginn**, ab Werk an).
 
 Auf der Seite **Waffen** wählst du außerdem das Gift je Hand, die Größe der Knöpfe, ob sie im Kampf ausgeblendet werden, und setzt ihre Position zurück.
 

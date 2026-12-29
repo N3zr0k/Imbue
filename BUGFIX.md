@@ -1,5 +1,8 @@
 # Bugfixes
 
+## 0.5.4-beta.1
+- Zeile „Dein Schlossknacken“ fehlte in Kartenpunkt-, Truhen- und Kassetten-Tooltips (luacheck-Warnung): `A and A()` kürzte die Rückgabe auf einen Wert, Rang und Höchstwert blieben leer.
+
 ## 0.5.3-beta.1
 - Steinzeit verschwand, sobald ein Gift auf die Waffe kam (Sven): Im Forever-Client bleibt der Stein neben dem Gift bestehen, GetWeaponEnchantInfo meldet je Hand aber nur eine Verzauberung. Die Steinansicht liest die Steinzeit jetzt aus der Tooltip-Zeile („Geschärft … (28 Min.)“) und nimmt den gemerkten Ablaufzeitpunkt des Steins für Sekunden.
 

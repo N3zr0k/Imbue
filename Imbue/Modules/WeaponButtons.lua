@@ -264,7 +264,9 @@ local function ApplySecure()
 	secureDirty = false
 	for _, hand in ipairs(HANDS) do
 		local b, s = buttons[hand], states[hand]
-		local primary = s.stoneOnly and s.stone or s.poison
+		-- Stein im Vordergrund (läuft vor dem Gift ab): Linksklick legt dann den Stein auf.
+		s.secureStone = s.stoneOnly or s.stoneFront
+		local primary = s.secureStone and s.stone or s.poison
 		if not s.hasWeapon then primary = nil end
 		local stone = s.hasWeapon and s.stone or nil
 		-- Auswahl offen (Sven): ein Klick auf die Knöpfe schließt sie nur und legt nichts auf.
@@ -318,14 +320,20 @@ local function Warn(hand, name, remaining)
 	end
 end
 
-local function SetBorder(b, poisoned)
+local function SetBorder(b, poisoned, stoned)
+	stoned = stoned and not poisoned
 	b.poisonBorder:SetShown(poisoned)
 	b.poisonDrop:SetShown(poisoned and b.poisonDrop.needed)
-	b.normal:SetAlpha(poisoned and 0 or (b.normalAlpha or 1))
+	if stoned ~= b.stoneBorder:IsShown() then
+		b.stoneBorder:SetShown(stoned)
+		b.stoneSpark:SetShown(stoned)
+		if stoned then b.stoneSpark.anim:Play() else b.stoneSpark.anim:Stop() end
+	end
+	b.normal:SetAlpha((poisoned or stoned) and 0 or (b.normalAlpha or 1))
 end
 
 -- Zeichnet einen Knopf (echter Knopf und Vorschau in den Optionen nutzen dasselbe).
--- p: icon, usable, count, countable, remaining (s oder nil), poisoned, low, charges.
+-- p: icon, usable, count, countable, remaining (s oder nil), poisoned, stoned, low, charges.
 function Weapons.Paint(b, p)
 	b.icon:SetTexture(p.icon)
 	-- Wie Blizzards Aktionsknopf, wenn eine Fähigkeit nicht nutzbar ist.
@@ -343,10 +351,11 @@ function Weapons.Paint(b, p)
 		if (p.count or 0) > 0 then b.count:SetTextColor(1, 1, 1) else b.count:SetTextColor(1, 0.25, 0.25) end
 		b.count:SetShown(p.countable and true or false)
 	end
-	SetBorder(b, p.poisoned and true or false)
+	SetBorder(b, p.poisoned and true or false, p.stoned and true or false)
 	b.time:SetText(p.remaining and FormatTime(p.remaining) or "")
 	if p.low then b.time:SetTextColor(GREEN[1], GREEN[2], GREEN[3]) else b.time:SetTextColor(1, 1, 1) end
 	local pulse = p.low and db().warnPulse and true or false
+	b.pulse.SetColor(p.stoned and true or false)
 	if pulse ~= b.pulse:IsShown() then
 		b.pulse:SetShown(pulse)
 		if pulse then b.pulse.anim:Play() else b.pulse.anim:Stop() end
@@ -359,6 +368,7 @@ local function UpdateButton(hand)
 	local remaining, charges, enchantID = EnchantInfo(s.slot)
 	local shift = IsShiftKeyDown()
 	local showStone = shift or s.stoneOnly
+	local warnAt = db().warnSeconds or 300
 
 	-- Sofort nach dem Auflegen merken, was es war (für Steine, die der Tooltip nicht nennt).
 	local p = pending[s.slot]
@@ -399,6 +409,19 @@ local function UpdateButton(hand)
 		StoneMemo(s.slot, s.activeItem or (old and old.itemID), time() + remaining)
 	end
 
+	-- Läuft der Stein bald ab und das Gift länger, rückt der Stein auch ohne Shift nach vorn,
+	-- mit weißem Pulsieren (Sven). Linksklick legt dann den Stein nach (außerhalb des Kampfs umgestellt).
+	local front = false
+	if not showStone and remaining and s.activeKind ~= "stone" and s.stoneKind then
+		local stoneLeft = StoneRemaining(s, remaining)
+		front = stoneLeft ~= nil and stoneLeft <= warnAt and remaining > stoneLeft
+	end
+	if front ~= (s.stoneFront or false) then
+		s.stoneFront = front
+		ApplySecure()
+	end
+	if front then showStone = true end
+
 	local icon, count, usable
 	if showStone then
 		icon, count = s.stoneIcon, s.stoneCount or 0
@@ -423,8 +446,8 @@ local function UpdateButton(hand)
 	if not icon then icon = GetInventoryItemTexture("player", s.slot) or 134400 end
 	-- Ohne passenden Stein bzw. ohne gelerntes Gift gibt es nichts zu zählen.
 	local countable = showStone and s.stoneKind ~= nil or not showStone and s.entry ~= nil
-	local low = remaining and remaining <= (db().warnSeconds or 300)
-	local shownLow = shown and shown <= (db().warnSeconds or 300)
+	local low = remaining and remaining <= warnAt
+	local shownLow = shown and shown <= warnAt
 	if low then
 		-- Während gerade aufgelegt wird (bis 15 s), meldet der Client noch die alte Restzeit: keine Warnung.
 		local applying = pending[s.slot] and GetTime() - pending[s.slot].at < 15
@@ -438,7 +461,8 @@ local function UpdateButton(hand)
 	end
 	Weapons.Paint(b, {
 		icon = icon, usable = usable, count = count, countable = countable, remaining = shown,
-		poisoned = shown ~= nil and not showStone, low = shownLow, charges = charges,
+		poisoned = shown ~= nil and not showStone, stoned = shown ~= nil and showStone,
+		low = shownLow, charges = charges,
 	})
 	b.chargeCount = charges
 	b.remaining = remaining
@@ -458,6 +482,7 @@ function Weapons:RefreshButtons()
 			local new = states[hand]
 			new.activeItem, new.activeKind, new.identified = old.activeItem, old.activeKind, old.identified
 			new.identEnchant, new.identUntil, new.lastRemaining = old.identEnchant, old.identUntil, old.lastRemaining
+			new.stoneFront = old.stoneFront
 		end
 	end
 	ApplySecure()
@@ -503,8 +528,9 @@ local function ShowTooltip(b)
 		for _, text in ipairs(TooltipLines(s.slot)) do GameTooltip:AddLine("[Imbue] " .. text, 0.6, 0.6, 0.6) end
 	end
 	GameTooltip:AddLine(" ")
-	local leftItem = s.stoneOnly and s.stone or s.poison
-	local leftCount = s.stoneOnly and s.stoneCount or s.poisonCount
+	local leftStone = s.secureStone or s.stoneOnly
+	local leftItem = leftStone and s.stone or s.poison
+	local leftCount = leftStone and s.stoneCount or s.poisonCount
 	GameTooltip:AddDoubleLine(L["Left-click"], ItemLine(leftItem, leftCount) or L["Nothing in your bags"], 1, 0.82, 0, 1, 1, 1)
 	if not s.stoneOnly then
 		local stone = s.stoneKind and (ItemLine(s.stone, s.stoneCount) or L["Nothing in your bags"]) or L["No fitting stone"]
@@ -684,9 +710,9 @@ end
 -- Knöpfe ------------------------------------------------------------------------------
 
 -- Grüner Verlauf vom Rand nach innen; tex = weiße Fläche, die per Verlauf eingefärbt wird.
-local function Gradient(tex, orientation, fromAlpha, toAlpha)
+local function Gradient(tex, orientation, fromAlpha, toAlpha, r, g, b)
 	tex:SetColorTexture(1, 1, 1, 1)
-	local r, g, b = GREEN[1], GREEN[2], GREEN[3]
+	if not r then r, g, b = GREEN[1], GREEN[2], GREEN[3] end
 	if tex.SetGradientAlpha then
 		tex:SetGradientAlpha(orientation, r, g, b, fromAlpha, r, g, b, toAlpha)
 	elseif CreateColor then
@@ -730,12 +756,23 @@ local function CreatePulse(b)
 		{ "TOPLEFT", "TOPRIGHT", "VERTICAL", 0, PULSE_EDGE, "height" },   -- VERTICAL: erst unten, dann oben
 		{ "BOTTOMLEFT", "BOTTOMRIGHT", "VERTICAL", PULSE_EDGE, 0, "height" },
 	}
-	for _, e in ipairs(edges) do
+	local edgeTex = {}
+	for i, e in ipairs(edges) do
 		local tex = Layer()
 		tex:SetPoint(e[1])
 		tex:SetPoint(e[2])
 		tex.side = e[6]
 		Gradient(tex, e[3], e[4], e[5])
+		edgeTex[i] = tex
+	end
+	-- Farbe umschalten: giftgrün fürs Gift, weiß für den Stein (Sven).
+	function f.SetColor(white)
+		if f.white == white then return end
+		f.white = white
+		local r, g, bl = GREEN[1], GREEN[2], GREEN[3]
+		if white then r, g, bl = 1, 1, 1 end
+		fill:SetColorTexture(r, g, bl, PULSE_FILL)
+		for i, e in ipairs(edges) do Gradient(edgeTex[i], e[3], e[4], e[5], r, g, bl) end
 	end
 	f:SetScript("OnSizeChanged", function(self, w, h)
 		for _, tex in ipairs(layers) do
@@ -796,6 +833,56 @@ local function CreatePoisonBorder(b)
 	b.poisonBorder, b.poisonDrop = border, drop
 end
 
+-- Steinrahmen (Sven): wie der Giftrahmen, aber weiß leuchtend, oben rechts ein funkelnder Stern
+-- statt des Tropfens. Gleiche Lage wie der Giftrahmen, damit beide Ansichten deckungsgleich sind.
+local function CreateStoneBorder(b)
+	local border = b:CreateTexture(nil, "OVERLAY", nil, 2)
+	border:SetPoint("TOPLEFT", b, "TOPLEFT", -2, 4)
+	border:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, -1)
+	if HasAtlas(POISON_BORDER_PLAIN) then
+		-- Entsättigt + additiv wird der grüne Aura-Rahmen zu einem weißen Leuchten.
+		border:SetAtlas(POISON_BORDER_PLAIN)
+		border:SetDesaturated(true)
+		border:SetBlendMode("ADD")
+	else
+		border:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+		border:SetBlendMode("ADD")
+		border:ClearAllPoints()
+		local w = b:GetWidth() > 0 and b:GetWidth() or SIZE
+		border:SetSize(w * 62 / 36, w * 62 / 36)
+		border:SetPoint("CENTER")
+	end
+	border:SetVertexColor(1, 1, 1)
+	-- Funkeln: Stern der Abklingzeit-Grafik, dreht sich langsam und flackert auf.
+	local spark = b:CreateTexture(nil, "OVERLAY", nil, 3)
+	spark:SetTexture("Interface\\Cooldown\\star4")
+	spark:SetBlendMode("ADD")
+	spark:SetSize(20, 20)
+	spark:SetPoint("CENTER", b, "TOPRIGHT", -7, -4) -- Lage von Sven im Spiel ausgemessen (0.5.6)
+	local anim = spark:CreateAnimationGroup()
+	anim:SetLooping("REPEAT")
+	local spin = anim:CreateAnimation("Rotation")
+	spin:SetDegrees(-90)
+	spin:SetDuration(1.6)
+	local fadeIn = anim:CreateAnimation("Alpha")
+	fadeIn:SetFromAlpha(0.35)
+	fadeIn:SetToAlpha(1)
+	fadeIn:SetDuration(0.8)
+	fadeIn:SetSmoothing("IN_OUT")
+	fadeIn:SetOrder(1)
+	local fadeOut = anim:CreateAnimation("Alpha")
+	fadeOut:SetFromAlpha(1)
+	fadeOut:SetToAlpha(0.35)
+	fadeOut:SetDuration(0.8)
+	fadeOut:SetSmoothing("IN_OUT")
+	fadeOut:SetStartDelay(0.8)
+	fadeOut:SetOrder(1)
+	spark.anim = anim
+	border:Hide()
+	spark:Hide()
+	b.stoneBorder, b.stoneSpark = border, spark
+end
+
 -- Restzeit, Giftrahmen und Pulsieren an einen Aktionsknopf hängen.
 local function Decorate(b)
 	-- Blizzards Rahmen hat je nach Client eigene Deckkraft (Classic Era 0,5); die bleibt erhalten.
@@ -804,6 +891,7 @@ local function Decorate(b)
 	b.time:SetFont(STANDARD_TEXT_FONT, 14, "OUTLINE")
 	b.time:SetPoint("CENTER", 0, 0)
 	CreatePoisonBorder(b)
+	CreateStoneBorder(b)
 	CreatePulse(b)
 	return b
 end
@@ -831,7 +919,7 @@ local function CreateHandButton(hand)
 		if button ~= "LeftButton" or IsAltKeyDown() then return end
 		local s = states[self.hand]
 		if not s then return end
-		local stone = IsShiftKeyDown() or s.stoneOnly
+		local stone = IsShiftKeyDown() or s.secureStone
 		local itemID = stone and s.stone or s.poison
 		if itemID then
 			local before, _, beforeID = EnchantInfo(s.slot)
@@ -921,6 +1009,28 @@ function Weapons:OnEnable()
 		UpdateAll()
 		local focus = GetMouseFoci and GetMouseFoci()[1] or (GetMouseFocus and GetMouseFocus())
 		if focus and focus.hand and buttons[focus.hand] == focus then ShowTooltip(focus) end
+	end)
+	-- Kampfbeginn ohne Gift (Sven): grüne Meldung in der Bildschirmmitte, wie Blizzards Schlachtzugswarnung.
+	-- Zählt nur Hände mit Waffe, wenn schon ein Gift gelernt ist; ein Stein allein ist kein Gift.
+	self:SafeRegister("PLAYER_REGEN_DISABLED", function()
+		if not db().warnNoPoison then return end
+		local missing = {}
+		for _, hand in ipairs(HANDS) do
+			local s = states[hand]
+			if s and s.hasWeapon and s.entry then
+				local remaining = EnchantInfo(s.slot)
+				if not remaining or s.activeKind == "stone" then
+					missing[#missing + 1] = hand == "mainHand" and L["Main hand"] or L["Off hand"]
+				end
+			end
+		end
+		if #missing == 0 then return end
+		local text = L["WEAPONS_NOPOISON"]:format(table.concat(missing, " " .. L["and"] .. " "))
+		if RaidNotice_AddMessage and RaidWarningFrame then
+			RaidNotice_AddMessage(RaidWarningFrame, text, { r = GREEN[1], g = GREEN[2], b = GREEN[3] })
+		elseif UIErrorsFrame then
+			UIErrorsFrame:AddMessage(text, GREEN[1], GREEN[2], GREEN[3])
+		end
 	end)
 	self:SafeRegister("PLAYER_REGEN_ENABLED", function()
 		if secureDirty then ApplySecure() end

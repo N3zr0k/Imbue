@@ -54,6 +54,7 @@ Imbue.defaults.profile.weapons = {
 	warnPulse = true,
 	warnScreen = true,
 	warnChat = false,
+	warnNoPoison = true, -- Kampfbeginn ohne Gift: Meldung in der Bildschirmmitte (Sven)
 }
 
 local function db()
@@ -305,6 +306,7 @@ local args = {
 	warnPulse = Toggle("warnPulse", L["Pulse the frame"], L["WEAPONS_PULSE_DESC"], 6.2, RefreshButtons),
 	warnScreen = Toggle("warnScreen", L["Screen message"], L["WEAPONS_SCREEN_DESC"], 6.3),
 	warnChat = Toggle("warnChat", L["Chat message"], L["WEAPONS_CHAT_DESC"], 6.4),
+	warnNoPoison = Toggle("warnNoPoison", L["No poison at combat start"], L["WEAPONS_NOPOISON_DESC"], 6.5),
 }
 PoisonButtons(args, "mainHand", 2)
 PoisonButtons(args, "offHand", 4)

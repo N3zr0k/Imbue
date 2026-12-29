@@ -22,4 +22,6 @@
 	<Script file="PoisonRankBar.lua"/>
 	<!-- Charakterhervorhebung/Silhouette nur beim Schleichen (CVars). -->
 	<Script file="Stealth.lua"/>
+	<!-- Machbarkeitstest Giftschaden-Zahlen, nur im Debug-Modus aktiv (wip). -->
+	<Script file="PoisonDamageTest.lua"/>
 </Ui>
