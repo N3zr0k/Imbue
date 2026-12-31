@@ -411,10 +411,15 @@ local function UpdateButton(hand)
 
 	-- Läuft der Stein bald ab und das Gift länger, rückt der Stein auch ohne Shift nach vorn,
 	-- mit weißem Pulsieren (Sven). Linksklick legt dann den Stein nach (außerhalb des Kampfs umgestellt).
+	-- Ebenso ohne Gift: Liegt nur der Stein auf und läuft bald ab, rückt er nach vorn (Sven).
 	local front = false
-	if not showStone and remaining and s.activeKind ~= "stone" and s.stoneKind then
-		local stoneLeft = StoneRemaining(s, remaining)
-		front = stoneLeft ~= nil and stoneLeft <= warnAt and remaining > stoneLeft
+	if not showStone and remaining and s.stoneKind then
+		if s.activeKind == "stone" then
+			front = remaining <= warnAt
+		else
+			local stoneLeft = StoneRemaining(s, remaining)
+			front = stoneLeft ~= nil and stoneLeft <= warnAt and remaining > stoneLeft
+		end
 	end
 	if front ~= (s.stoneFront or false) then
 		s.stoneFront = front

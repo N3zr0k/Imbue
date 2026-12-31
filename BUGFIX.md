@@ -1,5 +1,15 @@
 # Bugfixes
 
+## 0.5.14-beta.1
+- Kassetten ließen sich in den Taschen weder per Rechtsklick noch über das Zaubersymbol knacken (Sven): Der sichere Knopf über dem Taschenplatz hörte nur auf Loslassen, der Client löst bei „Aktion beim Drücken“ aber beim Drücken aus (wie beim Porträt in 0.3.5). Jetzt Drücken und Loslassen, Linksklick hebt die Kassette nur beim Loslassen auf. Außerdem lag der Knopf auch dann über dem Platz, wenn „Schloss knacken“ schon auf ein Ziel wartete, und fing den Klick ab. Jetzt verschwindet er, sobald ein Zauber ein Ziel sucht, und der Klick trifft den echten Taschenplatz.
+
+## 0.5.13-beta.1
+- Zaubersperre nach erfolgreichem Tritt wurde nicht immer angezeigt (Sven): Unterbrochene Kanalzauber melden nur das Kanalende, nicht „unterbrochen“, und wurden darum nie erkannt. Jetzt merkt sich Imbue beim Tritt, wie lange der Kanal noch laufen sollte, und wertet ein deutlich früheres Ende als Unterbrechung. Außerdem brach jede Sofortfähigkeit des Gegners (z. B. körperliche Angriffe) die Anzeige sofort ab; jetzt beenden sie nur noch neue Zauber mit Zauber- oder Kanalzeit. Das Zeitfenster zwischen Tritt und Unterbrechung ist von 0,6 auf 1 s gewachsen, und wo der Client den Unterbrecher mitliefert, wird er direkt genutzt.
+
+## 0.5.9-beta.1
+- Rauch fehlte in der Schleichen-Vorschau der Optionen (Sven): Die Vorschau prüfte noch `Stealth.SMOKE`, das mit dem eigenen Rauch in 0.3.11-beta.1 entfernt wurde. Seitdem blieb der Rauch dort immer aus, nur das Verschwinden-Symbol und das graue Porträt wurden noch gezeigt. Jetzt prüft sie die Rauch-Funktion selbst und zeigt die gewählte Blizzard-Textur wie im Spiel.
+- Stufenkreis der Spielerfenster-Attrappe in den Vorschauen war oval statt rund (Sven): Die Attrappe nahm fest die Classic-Grafik mit festen Texturkoordinaten. Jetzt übernimmt sie Grafik und Koordinaten vom echten Blizzard-Spieler- bzw. Zielfenster (nur lesend), sonst wie bisher.
+
 ## 0.5.4-beta.1
 - Zeile „Dein Schlossknacken“ fehlte in Kartenpunkt-, Truhen- und Kassetten-Tooltips (luacheck-Warnung): `A and A()` kürzte die Rückgabe auf einen Wert, Rang und Höchstwert blieben leer.
 

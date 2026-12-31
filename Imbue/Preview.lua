@@ -632,9 +632,34 @@ local NAME_BG_FILE = "Interface\\TargetingFrame\\UI-TargetingFrame-LevelBackgrou
 -- Classic-Maße. Ziel: Porträt rechts, Balken links. Spieler: gespiegelt (Blizzard dreht dieselbe
 -- Rahmengrafik über die Texturkoordinaten um).
 local LAYOUTS = {
-	target = { corner = "TOPRIGHT", dir = -1, coords = { 0.09375, 1, 0, 0.78125 }, nameX = -50, levelX = 63, nameBg = true },
-	player = { corner = "TOPLEFT", dir = 1, coords = { 1, 0.09375, 0, 0.78125 }, nameX = 50, levelX = -63 },
+	target = { corner = "TOPRIGHT", dir = -1, coords = { 0.09375, 1, 0, 0.78125 }, nameX = -50, levelX = 63, nameBg = true,
+		blizzard = "TargetFrameTextureFrameTexture" },
+	player = { corner = "TOPLEFT", dir = 1, coords = { 1, 0.09375, 0, 0.78125 }, nameX = 50, levelX = -63,
+		blizzard = "PlayerFrameTexture" },
 }
+
+-- Rahmengrafik wie Blizzards eigenes Fenster im Client (Sven: Stufenkreis war oval): Datei und
+-- Texturkoordinaten werden vom echten Blizzard-Rahmen gelesen, nur lesend. Fehlt er, gilt die
+-- Classic-Datei mit den festen Koordinaten.
+local function ApplyFrameArt(border, layout)
+	local real = layout.blizzard and _G[layout.blizzard]
+	if real and real.GetTexture and real.GetTexCoord then
+		local ok, file = pcall(real.GetTexture, real)
+		local coords = { pcall(real.GetTexCoord, real) }
+		file = ok and Plain(file) or nil
+		if file and coords[1] and #coords == 9 then
+			local plain = true
+			for i = 2, 9 do if Plain(coords[i]) == nil then plain = false end end
+			if plain then
+				border:SetTexture(file)
+				border:SetTexCoord(unpack(coords, 2, 9))
+				return
+			end
+		end
+	end
+	border:SetTexture(FRAME_FILE)
+	border:SetTexCoord(unpack(layout.coords))
+end
 
 -- Tote Einheiten nicht ausmessen: manche Addons verkleinern oder blenden ihr Fenster dann aus.
 function UnitFramePreview.IsDead(unit)
@@ -755,9 +780,9 @@ function UnitFramePreview.New(parent, unit, opts)
 	art:SetFrameLevel(f:GetFrameLevel() + 10)
 	outer.art = art
 	local border = art:CreateTexture(nil, "BORDER")
-	border:SetTexture(FRAME_FILE)
-	border:SetTexCoord(unpack(layout.coords))
+	ApplyFrameArt(border, layout)
 	border:SetAllPoints()
+	outer.border = border
 	outer.name = art:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	outer.name:SetPoint("CENTER", f, "CENTER", layout.nameX, 19)
 	outer.level = art:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -783,6 +808,7 @@ function UnitFramePreview.New(parent, unit, opts)
 		k = math.max(MIN_SCALE, math.min(MAX_SCALE, k))
 		self.geometry, self.k = geo, k
 		self.body:SetScale(k)
+		ApplyFrameArt(self.border, layout)
 		self:SetSize(BASE_W * k, BASE_H * k)
 		local values = opts.values or UnitFramePreview.VALUES[unit] or UnitFramePreview.VALUES.player
 		self.health:SetValue(values.health)
@@ -1212,6 +1238,17 @@ scenes.stealth = {
 			smoke2:Hide()
 			pf.smoke2 = smoke2
 		end
+		-- Abklingzeit-Uhr wie im Spiel, über dem Rahmen der Attrappe (art liegt bei +10).
+		local stealthModule = Module("Stealth")
+		if not pf.cdClock and stealthModule and stealthModule.CreateCooldownClock then
+			local clock = stealthModule.CreateCooldownClock(pf.body)
+			clock:SetAllPoints(pf.portrait)
+			-- Wie im Spiel: Uhr über dem Porträt, unter dem Rahmen der Attrappe (art +10), Zahl darüber.
+			clock:SetLevels(pf.body:GetFrameLevel() + 8, pf.body:GetFrameLevel() + 12)
+			clock:SetSize2(64)
+			pf.cdClock = clock
+		end
+		if pf.cdClock then pf.cdClock:Hide() end
 		self.cycleStart = GetTime()
 		self.stealthPhase = nil
 		scenes.stealth.Layout(self, self.frame:GetWidth())
@@ -1229,7 +1266,7 @@ scenes.stealth = {
 		pf.stealthIcon:SetShown(active and style ~= "smoke" or false)
 		pf.portrait:SetDesaturated(stealthed and opts.enabled and opts.portraitGray and true or false)
 		pf.stealthIcon:SetDesaturated(stealthed and opts.enabled and opts.portraitGray and true or false)
-		local showSmoke = active and style ~= "icon" and stealth.SMOKE
+		local showSmoke = active and style ~= "icon" and stealth.SmokeBlend
 		pf.smoke:SetShown(showSmoke and true or false)
 		pf.smoke2:SetShown(showSmoke and true or false)
 		if showSmoke then
@@ -1237,6 +1274,15 @@ scenes.stealth = {
 		end
 		if stealthed ~= self.stealthPhase then
 			self.stealthPhase = stealthed
+			-- Nicht im Schleichen = gerade verlassen: die Uhr läuft über die ganze Phase ab.
+			if pf.cdClock then
+				if not stealthed and opts.enabled and opts.portraitCooldown then
+					local phaseStart = now - ((now - (self.cycleStart or now)) % STEALTH_CYCLE)
+					pf.cdClock:Start(phaseStart, STEALTH_PHASE)
+				else
+					pf.cdClock:Hide()
+				end
+			end
 			local text = L[stealthed and "PREVIEW_STEALTH_ON" or "PREVIEW_STEALTH_OFF"]
 			if opts.enabled and opts.portraitClick then text = text .. "\n|cff9aa3ad" .. L["PREVIEW_STEALTH_CLICK"] .. "|r" end
 			self.weaponState:SetText(text)

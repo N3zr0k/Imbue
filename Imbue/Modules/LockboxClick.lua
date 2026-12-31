@@ -39,7 +39,9 @@ end
 local button = CreateFrame("Button", "ImbueLockboxButton", UIParent, "SecureActionButtonTemplate")
 button:Hide()
 button:SetFrameStrata("DIALOG")
-button:RegisterForClicks("AnyUp")
+-- Wie Waffenknöpfe und Porträt: Forever löst sichere Knöpfe je nach ActionButtonUseKeyDown beim
+-- Drücken oder Loslassen aus und filtert selbst. Nur „AnyUp“ kam bei eingeschaltetem KeyDown nie an.
+if SecureActionButtonMixin then button:RegisterForClicks("AnyUp", "AnyDown") else button:RegisterForClicks("AnyUp") end
 button:RegisterForDrag("LeftButton")
 button:SetAttribute("type2", "spell")
 button:SetAttribute("spell", PICK_LOCK)
@@ -83,8 +85,14 @@ local function IsLocked(tip)
 	return false
 end
 
+-- Wartet „Schloss knacken“ schon auf ein Ziel (Zauber über das Symbol gewirkt), muss der Klick den
+-- echten Taschenplatz treffen; sonst fängt der Knopf ihn ab und der Zauber findet sein Ziel nicht.
+local function Targeting()
+	return SpellIsTargeting and SpellIsTargeting()
+end
+
 local function OnTooltip(tip)
-	if InCombatLockdown() or not Active() then return end
+	if InCombatLockdown() or not Active() or Targeting() then return end
 	local owner = tip:GetOwner()
 	if owner == button or not tip.GetItem then return end
 	local _, link = tip:GetItem()
@@ -128,8 +136,9 @@ button:SetScript("OnLeave", function()
 end)
 
 -- Linksklick, Ziehen und Ablegen wie am Taschenplatz selbst (beides ist nicht geschützt).
-button:SetScript("PostClick", function(self, mouse)
-	if mouse ~= "LeftButton" or not self.bag then return end
+button:SetScript("PostClick", function(self, mouse, down)
+	-- Mit AnyDown kommt jeder Klick zweimal; aufheben nur beim Loslassen, sonst legt der zweite ihn zurück.
+	if down or mouse ~= "LeftButton" or not self.bag then return end
 	if IsModifiedClick() and self.link then
 		HandleModifiedItemClick(self.link)
 	else
@@ -143,11 +152,12 @@ button:SetScript("OnReceiveDrag", function(self)
 	if self.bag then Pickup(self.bag, self.slot) end
 end)
 
--- Taschen zu, Platz leer oder Kassette verschoben: Knopf weg. Kampfbeginn ebenso, denn danach
+-- Taschen zu, Platz leer, Kassette verschoben oder ein Zauber wartet auf ein Ziel: Knopf weg. Kampfbeginn ebenso, denn danach
 -- lässt sich der geschützte Knopf nicht mehr ausblenden (PLAYER_REGEN_DISABLED kommt vorher).
 button:SetScript("OnUpdate", function(self)
 	local owner = self.owner
-	if not owner or not owner:IsVisible() or (not self:IsMouseOver() and not owner:IsMouseOver()) then
+	if not owner or not owner:IsVisible() or Targeting()
+		or (not self:IsMouseOver() and not owner:IsMouseOver()) then
 		Release()
 	end
 end)

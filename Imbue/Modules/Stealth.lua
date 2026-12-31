@@ -28,6 +28,7 @@ Imbue.defaults.profile.stealth = {
 	portraitIcon = false,  -- Porträt zeigt im Schleichen Rauch und/oder das Symbol von Verschwinden
 	portraitStyle = "smoke", -- "smoke" Rauch über dem Porträt, "icon" Verschwinden-Symbol, "both"
 	portraitGray = true,     -- Porträt im Schleichen entfärbt (Sven 2026-12-29)
+	portraitCooldown = true, -- Abklingzeit von Schleichen als Uhr mit Zeit im Porträt (Sven 2026-12-30)
 	smokeTexture = 8,        -- Rauch aus den Spieldateien, 1..n; Standard 8 (Sven 2026-12-29)
 	smokeSizes = {},         -- Rauchgröße je Textur (Index 0..n) relativ zum Porträt
 	smokeAlphas = {},        -- Rauchstärke je Textur (Index 0..n)
@@ -158,6 +159,7 @@ function Stealth:Apply()
 	Imbue:Debug("stealth", active and "on" or "off", failed and "(nach dem Kampf nachholen)" or "")
 	self:UpdatePortrait()
 	self:UpdateVignette()
+	self:UpdateCooldown()
 end
 
 function Stealth:OnEnable()
@@ -187,6 +189,7 @@ function Stealth:OnEnable()
 	end)
 	-- Zauber gelernt (Stufe 1) bzw. Name erst nach dem Laden bekannt.
 	pcall(self.RegisterEvent, self, "SPELLS_CHANGED", "UpdateSecure")
+	pcall(self.RegisterEvent, self, "SPELL_UPDATE_COOLDOWN", "UpdateCooldown")
 	self:UpdateSecure()
 	local function Refresh()
 		self:Apply()
@@ -614,6 +617,181 @@ function Stealth:UpdatePortrait()
 	end
 end
 
+-- Abklingzeit im Porträt (Sven 2026-12-30): nach dem Schleichen läuft über dem Spielerporträt eine
+-- Uhr wie auf Aktionsknöpfen ab, die Restzeit steht in der Mitte. Eigener Frame über dem Porträt,
+-- Blizzards PlayerFrame bleibt unverändert. Die Zahl zeichnet Imbue selbst, weil die Countdown-
+-- Zahlen des Spiels oft ausgeschaltet sind.
+local PORTRAIT_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local cdFrame
+
+-- Restzeit wie auf Aktionsknöpfen: Sekunden, ab einer Minute „1m“.
+function Stealth.FormatCooldown(left)
+	if left >= 60 then return ("%dm"):format(math.ceil(left / 60)) end
+	return ("%d"):format(math.ceil(left))
+end
+
+-- Uhr-Wischer + Zahl auf einem Frame genau über einem Porträt (Spiel und Vorschau gleich).
+function Stealth.CreateCooldownClock(parent)
+	local f = CreateFrame("Frame", nil, parent)
+	f:Hide()
+	local cd = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate")
+	cd:SetAllPoints()
+	pcall(cd.SetSwipeTexture, cd, PORTRAIT_MASK)
+	pcall(cd.SetSwipeColor, cd, 0, 0, 0, 0.8) -- Abdunklung wie Blizzards Aktionsknöpfe
+	pcall(cd.SetDrawEdge, cd, false)
+	pcall(cd.SetDrawBling, cd, false)
+	pcall(cd.SetHideCountdownNumbers, cd, true)
+	f.cooldown = cd
+	-- Kopie des Fensterrahmens, nur im Porträtkreis, damit die Uhr hinter dem Rahmen liegt, wenn
+	-- Porträt und Rahmen im selben Frame stecken (siehe UpdateCooldown).
+	local cover = CreateFrame("Frame", nil, f)
+	cover:SetAllPoints()
+	cover:SetFrameLevel(cd:GetFrameLevel() + 1)
+	cover:Hide()
+	f.cover = cover
+	local top = CreateFrame("Frame", nil, f)
+	top:SetAllPoints()
+	top:SetFrameLevel(cd:GetFrameLevel() + 2)
+	f.top = top
+	-- Ebenen: Uhr, Rahmenkopie darüber, Zahl ganz oben (Kindframes ziehen nicht automatisch mit).
+	f.SetLevels = function(self, clockLevel, topLevel)
+		self:SetFrameLevel(clockLevel)
+		self.cooldown:SetFrameLevel(clockLevel)
+		self.cover:SetFrameLevel(clockLevel + 1)
+		self.top:SetFrameLevel(math.max(topLevel or 0, clockLevel + 2))
+	end
+	local time = top:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+	time:SetPoint("CENTER")
+	time:SetTextColor(1, 1, 1)
+	f.font = time:GetFont()
+	f.time = time
+	-- Schrift wie bei den Kontrolleffekten: 42 % der Porträtgröße, mindestens 14.
+	f.SetSize2 = function(self, size)
+		if type(self.font) == "string" then
+			pcall(self.time.SetFont, self.time, self.font, math.max(14, math.floor((size or 64) * 0.42)), "THICKOUTLINE")
+		end
+	end
+	-- Startet die Uhr; ohne ablesbare Endzeit nur der Wischer.
+	f.Start = function(self, start, duration)
+		if not pcall(self.cooldown.SetCooldown, self.cooldown, start, duration) then return false end
+		local s, d = Imbue.Safe(start), Imbue.Safe(duration)
+		self.ends = (type(s) == "number" and type(d) == "number") and (s + d) or nil
+		self.time:SetText("")
+		self:Show()
+		return true
+	end
+	f:SetScript("OnUpdate", function(self)
+		if not self.ends then return end
+		local left = self.ends - GetTime()
+		if left <= 0 then
+			self:Hide()
+			return
+		end
+		self.time:SetText(Stealth.FormatCooldown(left))
+	end)
+	cd:SetScript("OnCooldownDone", function() f:Hide() end)
+	return f
+end
+
+-- Start und Dauer der Abklingzeit von Schleichen; nil ohne Abklingzeit (globale zählt nicht).
+local function StealthCooldown()
+	local start, duration
+	if C_Spell and C_Spell.GetSpellCooldown then
+		local ok, info = pcall(C_Spell.GetSpellCooldown, STEALTH_SPELL)
+		if ok and type(info) == "table" then start, duration = info.startTime, info.duration end
+	elseif GetSpellCooldown then
+		local ok, s, d = pcall(GetSpellCooldown, STEALTH_SPELL)
+		if ok then start, duration = s, d end
+	end
+	local d = Imbue.Safe(duration)
+	if start == nil or type(d) ~= "number" or d <= 1.5 then return nil end
+	return start, duration
+end
+
+-- Rahmen des Spielerfensters (Textur): Classic global, neuere Clients im Container.
+local function PlayerFrameBorder()
+	if _G.PlayerFrameTexture then return _G.PlayerFrameTexture end
+	local container = _G.PlayerFrame and _G.PlayerFrame.PlayerFrameContainer
+	return container and container.FrameTexture or nil
+end
+
+local function Level(frame)
+	local ok, level = pcall(frame.GetFrameLevel, frame)
+	level = ok and Imbue.Safe(level)
+	return type(level) == "number" and level or nil
+end
+
+-- Rahmenkopie: gleiche Grafik, Lage und Farbe wie der echte Rahmen, rund auf das Porträt
+-- beschnitten. Nur lesend am echten Rahmen.
+local function CopyBorder(clock, border, portrait)
+	local tex = clock.coverTex
+	if not tex then
+		tex = clock.cover:CreateTexture(nil, "ARTWORK")
+		if tex.AddMaskTexture then
+			local ok, mask = pcall(clock.cover.CreateMaskTexture, clock.cover)
+			if ok and mask then
+				pcall(mask.SetTexture, mask, PORTRAIT_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+				clock.coverMask = mask
+				pcall(tex.AddMaskTexture, tex, mask)
+			end
+		end
+		clock.coverTex = tex
+	end
+	local okFile, file = pcall(border.GetTexture, border)
+	file = okFile and Imbue.Safe(file)
+	if not file then return false end
+	tex:SetTexture(file)
+	local coords = { pcall(border.GetTexCoord, border) }
+	if coords[1] and #coords == 9 then
+		for i = 2, 9 do if Imbue.Safe(coords[i]) == nil then return false end end
+		tex:SetTexCoord(unpack(coords, 2, 9))
+	end
+	local okColor, r, g, b, a = pcall(border.GetVertexColor, border)
+	if okColor and Imbue.Safe(r) then tex:SetVertexColor(r, g, b, a or 1) end
+	tex:ClearAllPoints()
+	tex:SetAllPoints(border)
+	if clock.coverMask then
+		clock.coverMask:ClearAllPoints()
+		clock.coverMask:SetAllPoints(portrait)
+	end
+	return true
+end
+
+function Stealth:UpdateCooldown()
+	if not Imbue.db then return end
+	local portrait = Imbue:GetPlayerFramePortrait()
+	local start, duration
+	if portrait and db().enabled and db().portraitCooldown and not IsStealthedNow() then
+		start, duration = StealthCooldown()
+	end
+	if not start then
+		if cdFrame then cdFrame:Hide() end
+		return
+	end
+	cdFrame = cdFrame or Stealth.CreateCooldownClock(UIParent)
+	cdFrame:SetParent(portrait:GetParent() or UIParent)
+	cdFrame:ClearAllPoints()
+	cdFrame:SetAllPoints(portrait)
+	-- Sven 2026-12-30: Uhr über dem Porträtbild, aber hinter dem Rahmen; Zahl obenauf.
+	-- Liegt der Rahmen in einem höheren Frame, kommt die Uhr dazwischen. Sonst (Porträt und Rahmen im
+	-- selben Frame) deckt eine auf das Porträt beschnittene Kopie des Rahmens die Uhr ab.
+	local portraitLevel = Level(cdFrame:GetParent()) or 0
+	local border = PlayerFrameBorder()
+	local borderFrame = border and border.GetParent and border:GetParent()
+	local borderLevel = borderFrame and Level(borderFrame)
+	if borderLevel and borderLevel - portraitLevel >= 2 then
+		cdFrame.cover:Hide()
+		cdFrame:SetLevels(portraitLevel + 1, borderLevel + 1)
+	else
+		cdFrame:SetLevels((borderLevel or portraitLevel) + 1, (borderLevel or portraitLevel) + 3)
+		cdFrame.cover:SetShown(border and CopyBorder(cdFrame, border, portrait) or false)
+	end
+	local okSize, size = pcall(portrait.GetHeight, portrait)
+	size = okSize and Imbue.Safe(size)
+	cdFrame:SetSize2(type(size) == "number" and size > 0 and size or 64)
+	cdFrame:Start(start, duration)
+end
+
 -- Optionen ---------------------------------------------------------------------
 
 -- Texte der Auswahl aus Blizzards eigenen Strings, damit sie genau wie im Spielmenü heißen.
@@ -864,6 +1042,8 @@ Imbue.optionPages.stealth = {
 		},
 		portraitGray = Toggle("portraitGray", L["Desaturate portrait while stealthed"], L["STEALTH_PORTRAIT_GRAY_DESC"], 4.4, Off),
 		portraitGrayHelp = Help("STEALTH_PORTRAIT_GRAY_HELP", 4.45),
+		portraitCooldown = Toggle("portraitCooldown", L["Stealth cooldown in portrait"], L["STEALTH_PORTRAIT_COOLDOWN_DESC"], 4.5, Off),
+		portraitCooldownHelp = Help("STEALTH_PORTRAIT_COOLDOWN_HELP", 4.55),
 
 		-- Bildschirmrand (Sven 2026-12-29): statische Vignette, Farbe/Intensität/Breite immer einstellbar.
 		vignette = Toggle("vignette", L["Vignette while stealthed"], L["STEALTH_VIGNETTE_DESC"], 4.6, Off),

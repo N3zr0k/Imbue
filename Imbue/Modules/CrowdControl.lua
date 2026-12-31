@@ -247,11 +247,17 @@ local durations = {}  -- [spellId] = Sekunden oder false
 -- Tritt: Die Zaubersperre nach einer Unterbrechung ist keine lesbare Aura (Svens Vorgabe 0.1.75).
 -- Gelingt die Unterbrechung, zeigen wir die Sperre als Effekt „Stille“ mit fester Dauer. Erfolg =
 -- das Ziel meldet UNIT_SPELLCAST_INTERRUPTED kurz vor oder nach unserem Tritt (Reihenfolge je nach Latenz).
+-- Kanalisierte Zauber melden beim Unterbrechen nur UNIT_SPELLCAST_CHANNEL_STOP; ob der Kanal vorzeitig
+-- endete, zeigt die beim Absenden des Tritts gemerkte Kanal-Endzeit.
 local KICK_RANKS = { [1766] = true, [1767] = true, [1768] = true, [1769] = true, [38768] = true }
 local KICK_LOCKOUT = 5
-local KICK_WINDOW = 0.6
+local KICK_WINDOW = 1.0   -- 0,6 s war bei höherer Latenz zu knapp (Sven 2026-12-31: Sperre fehlte manchmal)
+local CHANNEL_EARLY = 0.25 -- so viel früher als geplant muss ein Kanal enden, damit er als unterbrochen gilt
 local kickByKey = {}      -- [key] = { at, spellId }: eigener Tritt
 local interruptByKey = {} -- [key] = Zeit, zu der das Ziel unterbrochen wurde
+local channelEndByKey = {} -- [key] = geplantes Kanalende (GetTime-Sekunden) beim Absenden des Tritts
+local lastKickSpell = 1766
+local lastKickSentAt = 0    -- Betäubungen unterbrechen auch; interruptedBy allein beweist keinen Tritt
 
 -- Namensschild einer Einheit. C_NamePlate.GetNamePlateForUnit wirft bei Tokens wie „targettarget“
 -- (Svens Fehler 0.1.62: 550 Meldungen aus UNIT_COMBAT); darum geschützt und nur mit Einzeltokens.
@@ -421,6 +427,7 @@ function CrowdControl:StartLockout(key, spellId)
 end
 
 function CrowdControl:OnKick(spellId)
+	lastKickSpell = spellId
 	if not (UnitExists("target") and Hostile("target")) then return end
 	local key = KeyFor("target")
 	if not key then return end
@@ -433,12 +440,20 @@ function CrowdControl:OnKick(spellId)
 	end
 end
 
--- Das Ziel wurde beim Zaubern unterbrochen (fremd oder durch uns).
-function CrowdControl:OnInterrupted(unit)
+-- Das Ziel wurde beim Zaubern unterbrochen (fremd oder durch uns). Neuere Clients nennen den
+-- Unterbrecher als GUID (interruptedBy); ist das der Spieler, braucht es keinen Zeitabgleich.
+function CrowdControl:OnInterrupted(unit, interruptedBy)
 	if type(unit) ~= "string" or not (unit == "target" or unit:match("^nameplate%d+$")) then return end
 	local key = KeyFor(unit)
 	if not key then return end
 	local now = GetTime()
+	interruptedBy = Safe(interruptedBy)
+	if type(interruptedBy) == "string" and interruptedBy == Safe(UnitGUID("player"))
+		and now - lastKickSentAt <= KICK_WINDOW + 0.5 then
+		local kick = kickByKey[key]
+		self:StartLockout(key, kick and kick.spellId or lastKickSpell)
+		return
+	end
 	local kick = kickByKey[key]
 	if kick and now - kick.at <= KICK_WINDOW then
 		self:StartLockout(key, kick.spellId)
@@ -447,7 +462,33 @@ function CrowdControl:OnInterrupted(unit)
 	end
 end
 
+-- Kanal endete: nur als Unterbrechung werten, wenn wir beim Tritt einen laufenden Kanal gesehen
+-- haben und er deutlich vor dem geplanten Ende abbricht.
+function CrowdControl:OnChannelStop(unit, interruptedBy)
+	if type(unit) ~= "string" or not (unit == "target" or unit:match("^nameplate%d+$")) then return end
+	local key = KeyFor(unit)
+	local planned = key and channelEndByKey[key]
+	if not planned then return end
+	channelEndByKey[key] = nil
+	if planned - GetTime() > CHANNEL_EARLY then
+		Imbue:Debug("CC channel stopped early")
+		self:OnInterrupted(unit, interruptedBy)
+	end
+end
+
+-- Kanal-Endzeit des Ziels beim Absenden des Tritts merken (danach ist UnitChannelInfo schon leer).
+local function RememberChannel()
+	if not (UnitExists("target") and UnitChannelInfo) then return end
+	local key = KeyFor("target")
+	if not key then return end
+	local ok, name, _, _, _, endMs = pcall(UnitChannelInfo, "target")
+	endMs = ok and Safe(name) and Safe(endMs)
+	channelEndByKey[key] = type(endMs) == "number" and endMs / 1000 or nil
+end
+
 -- Zaubert das Ziel wieder (andere Schule), ist die Sperre für uns erledigt: Anzeige abbrechen (Svens Vorgabe).
+-- Nur echte Zauber mit Zauber-/Kanalzeit zählen: Sofortfähigkeiten (z. B. körperliche Angriffe) meldet
+-- der Client ebenfalls als SUCCEEDED, sie unterliegen der Sperre nicht und brachen die Anzeige grundlos ab.
 function CrowdControl:OnEnemyCast(unit)
 	if type(unit) ~= "string" or not (unit == "target" or unit:match("^nameplate%d+$")) then return end
 	local key = KeyFor(unit)
@@ -460,8 +501,14 @@ function CrowdControl:OnEnemyCast(unit)
 	self:UpdateForUnit(unit)
 end
 
-function CrowdControl:OnSpellSent(unit)
-	if unit == "player" then comboAtSend = ComboPointsNow() end
+function CrowdControl:OnSpellSent(unit, spellId)
+	if unit ~= "player" then return end
+	comboAtSend = ComboPointsNow()
+	spellId = Safe(spellId)
+	if spellId and KICK_RANKS[spellId] then
+		lastKickSentAt = GetTime()
+		RememberChannel()
+	end
 end
 
 -- Ausweichen direkt nach dem Cast = widerstanden; ein Treffer beendet Effekte, die bei Schaden brechen (aus Dotty).
@@ -1412,12 +1459,11 @@ end
 
 local EVENTS = { "UNIT_AURA", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED",
 	"UNIT_SPELLCAST_SUCCEEDED", "UNIT_COMBAT", "UNIT_SPELLCAST_SENT", "UNIT_HEALTH", "UNIT_SPELLCAST_INTERRUPTED",
-	"UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START" }
+	"UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP" }
 
 function CrowdControl:OnEvent(event, unit, ...)
 	if event == "UNIT_SPELLCAST_SUCCEEDED" then
 		local _, spellId = ...
-		if unit ~= "player" then self:OnEnemyCast(unit) end
 		self:OnSpellCast(unit, spellId)
 		return
 	elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then
@@ -1427,10 +1473,16 @@ function CrowdControl:OnEvent(event, unit, ...)
 		self:OnCombat(unit, (...))
 		return
 	elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
-		self:OnInterrupted(unit)
+		local _, _, interruptedBy = ...
+		self:OnInterrupted(unit, interruptedBy)
+		return
+	elseif event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+		local _, _, interruptedBy = ...
+		self:OnChannelStop(unit, interruptedBy)
 		return
 	elseif event == "UNIT_SPELLCAST_SENT" then
-		self:OnSpellSent(unit)
+		local _, _, spellId = ...
+		self:OnSpellSent(unit, spellId)
 		return
 	elseif event == "UNIT_HEALTH" then
 		-- Nur für den Tod des Ziels interessant (Anzeige ausblenden).

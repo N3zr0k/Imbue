@@ -9,6 +9,7 @@ local ComboPoints = Imbue:NewModule("ComboPoints")
 local MAX_FALLBACK = 5
 local PULSE_SECONDS = 0.6    -- halbe Periode des Pulsierens
 local FILL_SECONDS = 0.27    -- Einblenden eines neuen Punkts
+local MAX_COLOR = { r = 1, g = 0.94, b = 0.66 } -- weißgelb, Svens Standard für volle Punktzahl
 
 -- Zwei Blizzard-Stile, beide aus dem Client geladen (Svens Wunsch, Ausnahme von der Grafik-Regel):
 -- "retail": Atlas-Grafiken der Retail-Schurkenleiste (RogueComboPointTemplate, Mainline).
@@ -76,6 +77,7 @@ Imbue.defaults.profile.comboPoints = {
 	playerAlways = true, -- Spielerfenster: alle Sockel immer (Retail) oder nur erhaltene Punkte
 	playerScale = 1,     -- Spielerfenster: Größe der Leiste, 100 % = Retail-Originalgröße
 	playerOffsetY = 0,   -- Spielerfenster: zusätzlicher Abstand nach unten, 0 = Retail-Lage
+	maxColor = { r = 1, g = 0.94, b = 0.66 }, -- Farbe bei voller Punktzahl (siehe MAX_COLOR)
 }
 
 local PLATE_DEFAULTS = { scale = 0.75, offsetY = -8 }
@@ -182,9 +184,48 @@ local function ShowOnlyEarned(frame, onlyEarned, points)
 	end
 end
 
+-- Volle Punktzahl in eigener Farbe statt rot (Sven 2026-12-30, Std. weißgelb). Das Symbol wird
+-- entsättigt und eingefärbt; entsättigt allein wirkt das Rot nur dunkel, deshalb liegt eine additive,
+-- eingefärbte Kopie im Glow-Layer darüber: hellt auf und pulsiert mit dem Glow.
+local function MaxedColor()
+	local c = Imbue.db.profile.comboPoints.maxColor
+	if type(c) ~= "table" then c = MAX_COLOR end
+	return c.r or MAX_COLOR.r, c.g or MAX_COLOR.g, c.b or MAX_COLOR.b
+end
+
+local function SetMaxedOn(frame, on)
+	local r, g, b = MaxedColor()
+	for _, pip in ipairs(frame.pips) do
+		if on and not pip.iconLight then
+			local light = frame.glow:CreateTexture(nil, "OVERLAY", nil, 1)
+			light:SetAllPoints(pip.icon)
+			local atlas = pip.icon.GetAtlas and pip.icon:GetAtlas()
+			if atlas then
+				light:SetAtlas(atlas)
+			else
+				light:SetTexture(pip.icon:GetTexture())
+				light:SetTexCoord(pip.icon:GetTexCoord())
+			end
+			light:SetDesaturated(true)
+			light:SetBlendMode("ADD")
+			pip.iconLight = light
+		end
+		pip.icon:SetDesaturated(on)
+		if on then
+			pip.icon:SetVertexColor(r, g, b)
+			pip.iconLight:SetVertexColor(r, g, b)
+		else
+			pip.icon:SetVertexColor(1, 1, 1)
+		end
+		-- Sichtbarkeit wie der Punkt selbst (ShowOnlyEarned blendet ganze Punkte aus).
+		if pip.iconLight then pip.iconLight:SetShown(on and pip:IsShown()) end
+	end
+end
+
 local function SetPulsingOn(frame, on)
 	local glow = frame and frame.glow
 	if not glow then return end
+	SetMaxedOn(frame, on)
 	if on then
 		if not glow:IsShown() then
 			glow:Show()
@@ -782,6 +823,38 @@ Imbue.optionPages.comboPoints = {
 				snapBar = SetButton(L["Below bar"], L["SNAP_BAR_DESC"], 3.1, { offsetY = -15 }, 0.33),
 				snapName = SetButton(L["Above name"], L["SNAP_NAME_DESC"], 3.2, { offsetY = 30 }, 0.33),
 				offsetDefault = SetButton(L["Default"], L["OFFSET_DEFAULT_DESC"], 3.3, { offsetY = PLATE_DEFAULTS.offsetY }, 0.33),
+			},
+		},
+		full = {
+			type = "group",
+			inline = true,
+			name = L["Full combo points"],
+			order = 30,
+			args = {
+				maxColor = {
+					type = "color",
+					name = L["Color"],
+					desc = L["COMBO_MAX_COLOR_DESC"],
+					order = 1,
+					get = function() return MaxedColor() end,
+					set = function(_, r, g, b)
+						local c = db().maxColor
+						if type(c) ~= "table" then c = {} db().maxColor = c end
+						c.r, c.g, c.b = r, g, b
+						Refresh()
+					end,
+				},
+				maxColorDefault = {
+					type = "execute",
+					name = L["Default"],
+					desc = L["COMBO_MAX_COLOR_DEFAULT_DESC"],
+					width = 0.6,
+					order = 2,
+					func = function()
+						db().maxColor = { r = MAX_COLOR.r, g = MAX_COLOR.g, b = MAX_COLOR.b }
+						RefreshPage()
+					end,
+				},
 			},
 		},
 	},

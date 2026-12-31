@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.14-latest.1
+
+### Combo points
+- Full combo points light up in their own colour, adjustable (default white-yellow)
+
+### Stealth
+- Stealth cooldown shown as a clock sweep on the player portrait, behind the frame border
+
+### Fixed
+- The spell lock after a successful Kick was not always shown, especially for interrupted channelled spells
+- Lockboxes in your bags could not be picked by right-click, and casting Pick Lock from its icon picked the box up instead
+
+## 0.5.10-latest.1
+
+### Weapons
+- A sharpening stone or weightstone that is about to run out also comes to the front and pulses white when no poison is applied
+
+### Fixed
+- The smoke was missing in the Stealth portrait preview on the options page
+
 ## 0.5.8-latest.1
 
 ### Weapons
