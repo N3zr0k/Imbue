@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.14-latest.1
+## 0.5.14-latest.2
 
 ### Combo points
 - Full combo points light up in their own colour, adjustable (default white-yellow)
