@@ -1,5 +1,8 @@
 # Bugfixes
 
+## 0.5.15-beta.1
+- Zaubersperre nach erfolgreichem Tritt erschien nur am Zielfenster, nicht am Namensschild (Sven): Die Sperre ist keine Aura, das Namensschild wird nur über das Ziel neu gezeichnet. Dabei las Imbue nur `namePlateUnitToken`, das Forever-Namensschilder oft nicht haben. Jetzt dient `UnitFrame.unit` als Rückfall, notfalls wird das Schild über die GUID des Ziels gesucht.
+
 ## 0.5.14-beta.1
 - Kassetten ließen sich in den Taschen weder per Rechtsklick noch über das Zaubersymbol knacken (Sven): Der sichere Knopf über dem Taschenplatz hörte nur auf Loslassen, der Client löst bei „Aktion beim Drücken“ aber beim Drücken aus (wie beim Porträt in 0.3.5). Jetzt Drücken und Loslassen, Linksklick hebt die Kassette nur beim Loslassen auf. Außerdem lag der Knopf auch dann über dem Platz, wenn „Schloss knacken“ schon auf ein Ziel wartete, und fing den Klick ab. Jetzt verschwindet er, sobald ein Zauber ein Ziel sucht, und der Klick trifft den echten Taschenplatz.
 

@@ -65,4 +65,9 @@ Stand 0.1.103-alpha.1. Die API ist bis 1.0 nicht stabil.
 | `ImbueDB.global.pickPocket.npcBoxes[npcID]` | Bestohlene NPCs (ohne Karte): `{ name, steals, ts, boxes = { [itemID] = Anzahl }, spots = { { map, x, y, n, boxes, ts } } }`, höchstens 30 Orte je NPC |
 | `Imbue:GetModule("PickPocket"):ToggleMainWindow(forceShow)` | Seite Taschendiebstahl im Berufsfenster öffnen/schließen (das eigene Imbue-Fenster gibt es nicht mehr) |
 | `Imbue:GetModule("PickPocket").OnChanged` | Wird nach jeder Buchung aufgerufen (Anzeigen aktualisieren) |
+| `Imbue:GetModule("PickPocket"):StartFinder()` / `:StopFinder()` / `:ToggleFinder()` / `:NextFinderZone()` / `:ToggleFinderWindow()` / `:PickupFinderMacro()` / `:UpdateFinder()` | Truhensuche starten, stoppen, umschalten bzw. Ziel, Pfeil und Fenster neu berechnen. Einstellungen: `ImbueDB.profile.pickPocket.finder` |
+| `Imbue:GetModule("PickPocket").ChestSpots(uiMapID)` | Alle Truhen einer Karte (eigene + mitgelieferte + GatherMate2) als Liste der Punkt-Tabellen |
+| `Imbue:GetModule("PickPocket").ChestMaps()` | Menge aller uiMapIDs mit Truhen (`{ [uiMapID] = true }`) |
+| `Imbue:GetModule("PickPocket").ChestNeed(spot)` / `.OwnLockSkill()` | Nötiger Schlossknacken-Wert eines Punkts (untere Grenze, `nil` = unbekannt) bzw. eigener Wert inkl. Bonus |
+| AceGUI-Widget `ImbueChestFinderPreview` | Vorschau des Truhensuche-Fensters; aktualisiert sich über `PickPocket:UpdateFinderPreviews()` |
 | AceGUI-Widget `ImbuePickPocketPreview` | Vorschau des Statistikfensters; aktualisiert sich über `PickPocket:UpdatePreviews()` |

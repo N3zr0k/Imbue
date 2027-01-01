@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.0-latest.1
+
+### Expose Armor
+- New page: while your Expose Armor is on an enemy, it shows on the nameplate and target frame, with a faster pulse during the last 5 seconds
+- Three styles to choose from: the yellow selection frame of your target pulses silver, light hatching over the health bar, or a silver health bar
+
+### Chest finder (beta)
+- After you open a lockpicking chest in the world, an arrow and a small window lead you to the next chest in the zone; visited spots return after 15 minutes
+- Over 500 known chest locations are included; map pins are coloured by their lockpicking level against your skill
+- Chests above your skill can be skipped; when the zone is empty, the window names the next zone with chests that still give skill points
+- "Zone »" button leads to the next zone with yellow or orange chests
+- Action bar icon opens and closes the window
+
+### Fixed
+- The spell lock after a successful Kick now also shows on the nameplate, not only on the target frame
+
 ## 0.5.14-latest.2
 
 ### Combo points

@@ -121,6 +121,7 @@ end
 local PAGE_ICONS = {
 	comboPoints = "Interface\\Icons\\Ability_Rogue_Eviscerate",
 	crowdControl = "Interface\\Icons\\Ability_CheapShot",
+	exposeArmor = "Interface\\Icons\\Ability_Warrior_Riposte", -- Rüstung schwächen
 	weapons = "Interface\\Icons\\INV_Sword_04",
 	pickPocket = "Interface\\Icons\\INV_Misc_Bag_11",
 	stealth = "Interface\\Icons\\Ability_Stealth",

@@ -3,15 +3,15 @@ if ns.inactive then return end -- Nicht-Schurke, siehe Core.lua
 local Imbue = ns.Imbue
 local Safe = Imbue.Safe
 
--- Farbe von Blizzards Lebensbalken am Namensschild, in Schichten: Kontrolleffekt vor Quest-Gegner vor
--- Blizzards eigener Farbe. Gegen Taint (siehe 0.1.45): keine Felder an Blizzards Tabellen, keine
+-- Farbe von Blizzards Lebensbalken (Namensschild, Zielfenster), in Schichten: Kontrolleffekt vor
+-- Rüstung schwächen vor Quest-Gegner vor Blizzards eigener Farbe. Gegen Taint (siehe 0.1.45): keine Felder an Blizzards Tabellen, keine
 -- Blizzard-Funktionen aufrufen, Farbwerte nie lesen oder vergleichen (können Secret sein), nur
 -- durchreichen. Blizzard färbt den Balken selbst um (Bedrohung, Zielwechsel); hooksecurefunc merkt sich
 -- diese Farbe und legt unsere wieder darüber.
 local PlateColor = {}
 Imbue.PlateColor = PlateColor
 
-local LAYERS = { "cc", "quest" } -- Vorrang von vorn nach hinten
+local LAYERS = { "cc", "expose", "quest" } -- Vorrang von vorn nach hinten
 local layersOf = setmetatable({}, { __mode = "k" })   -- [healthBar] = { [layer] = Farbe }
 local originalOf = setmetatable({}, { __mode = "k" })  -- [healthBar] = { r, g, b, a } zuletzt von Blizzard
 local tinted = setmetatable({}, { __mode = "k" })      -- [healthBar] = true, solange eine eigene Farbe liegt

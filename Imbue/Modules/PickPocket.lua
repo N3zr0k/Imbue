@@ -941,6 +941,32 @@ end
 
 local function WindowOff() return not db().window end
 
+-- Truhensuche: Einstellungen unter pickPocket.finder.
+local function FinderToggle(key, name, desc, order, disabled)
+	return {
+		type = "toggle", name = name, desc = desc, width = "relative", relWidth = 1, order = order, disabled = disabled,
+		get = function() return db().finder[key] end,
+		set = function(_, value)
+			db().finder[key] = value
+			if PickPocket.UpdateFinder then PickPocket:UpdateFinder() end
+		end,
+	}
+end
+
+local function FinderRange(key, name, desc, min, max, order, disabled)
+	return {
+		type = "range", dialogControl = "ImbueSlider", name = name, desc = desc,
+		min = min, max = max, step = 0.05, isPercent = true, width = "full", order = order, disabled = disabled,
+		get = function() return db().finder[key] end,
+		set = function(_, value)
+			db().finder[key] = value
+			if PickPocket.UpdateFinder then PickPocket:UpdateFinder() end
+		end,
+	}
+end
+
+local function FinderWindowOff() return not db().finder.window end
+
 Imbue.optionPages.pickPocket = {
 	type = "group",
 	name = L["Pick pocket"],
@@ -1056,6 +1082,43 @@ Imbue.optionPages.pickPocket = {
 					args = {
 						column = { type = "description", dialogControl = "ImbuePPColumn", name = "0.33", order = 0 },
 						preview = { type = "description", dialogControl = "ImbuePickPocketPreview", name = "preview", width = "full", order = 1 },
+					},
+				},
+			},
+		},
+		-- Truhensuche (Sven 2027-01-01, ChestFinder.lua): Pfeil zur nächsten Truhe + Fenster, Aufbau wie
+		-- der Block Statistikfenster (Häkchen | Regler | Vorschau).
+		finder = {
+			type = "group", inline = true, name = L["FINDER_TITLE"], order = 3.5,
+			args = {
+				checks = {
+					type = "group", inline = true, name = "", order = 1,
+					args = {
+						column = { type = "description", dialogControl = "ImbuePPColumn", name = "0.32", order = 0 },
+						autoStart = FinderToggle("autoStart", L["FINDER_AUTOSTART"], L["FINDER_AUTOSTART_DESC"], 1),
+						skillOnly = FinderToggle("skillOnly", L["FINDER_SKILLONLY"], L["FINDER_SKILLONLY_DESC"], 2),
+						window = FinderToggle("window", L["Show in game"], L["FINDER_WINDOW_DESC"], 3),
+						stealthOnly = FinderToggle("stealthOnly", L["Window only while stealthed"], L["FINDER_STEALTH_DESC"], 4, FinderWindowOff),
+						compact = FinderToggle("compact", L["Compact window"], L["FINDER_COMPACT_DESC"], 5, FinderWindowOff),
+						border = FinderToggle("border", L["Show border"], L["PP_BORDER_DESC"], 6, FinderWindowOff),
+						-- Makro zum Ziehen auf eine Aktionsleiste (Sven 2027-01-01), ChestFinder.lua.
+						macro = { type = "description", dialogControl = "ImbueFinderMacroIcon", name = "macro", width = "full", order = 7 },
+					},
+				},
+				sliders = {
+					type = "group", inline = true, name = "", order = 2,
+					args = {
+						column = { type = "description", dialogControl = "ImbuePPColumn", name = "0.33", order = 0 },
+						scale = FinderRange("scale", L["Window size"], nil, 0.6, 1.6, 1, FinderWindowOff),
+						bgAlpha = FinderRange("bgAlpha", L["Background opacity"], L["PP_BGALPHA_DESC"], 0, 1, 2, FinderWindowOff),
+						arrowScale = FinderRange("arrowScale", L["FINDER_ARROW_SIZE"], nil, 0.5, 2, 3),
+					},
+				},
+				preview = {
+					type = "group", inline = true, name = "", order = 3,
+					args = {
+						column = { type = "description", dialogControl = "ImbuePPColumn", name = "0.33", order = 0 },
+						preview = { type = "description", dialogControl = "ImbueChestFinderPreview", name = "preview", width = "full", order = 1 },
 					},
 				},
 			},

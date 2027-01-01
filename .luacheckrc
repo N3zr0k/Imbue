@@ -32,6 +32,8 @@ read_globals = {
 	"bit", "WorldFrame", "UnitIsTapDenied", "UnitIsDeadOrGhost", "SetCVar", "STANDARD_TEXT_FONT",
 	"GetItemInfoInstant", "strsplit", "TradeFrame", "WorldMapFrame", "PlaySound", "SOUNDKIT", "GameTooltip_Hide", "ChatFontNormal", "C_Map", "GetItemCount", "GetInventoryItemTexture", "GetInventoryItemID",
 	"UnitPowerType", "PowerBarColor",
+	-- ChestFinder.lua
+	"GetPlayerFacing", "GetMacroIndexByName", "EditMacro", "CreateMacro", "PickupMacro",
 	"UnitFramePortrait_Update", "ClearOverrideBindings", "SetOverrideBindingClick", "GetBindingText", "GetBindingAction",
 }
 

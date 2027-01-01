@@ -2,6 +2,8 @@
 	<!-- Interne Module; jedes ist ein AceAddon-Modul von Imbue. -->
 	<Script file="ComboPoints.lua"/>
 	<Script file="CrowdControl.lua"/>
+	<!-- Rüstung schwächen am Lebensbalken (Namensschild, Zielfenster). -->
+	<Script file="ExposeArmor.lua"/>
 	<Script file="Weapons.lua"/>
 	<!-- Knöpfe des Waffenmoduls (Gift/Stein auflegen, Restzeit, Vorrat); braucht Weapons.lua. -->
 	<Script file="WeaponButtons.lua"/>
@@ -16,6 +18,8 @@
 	<!-- Mitgelieferte Truhen-Fundorte; vor JunkboxMap.lua. -->
 	<Script file="JunkboxData.lua"/>
 	<Script file="JunkboxMap.lua"/>
+	<!-- Truhensuche: Pfeil zur nächsten Truhe + Fenster; braucht JunkboxMap.lua. -->
+	<Script file="ChestFinder.lua"/>
 	<!-- Rechtsklick auf verschlossene Kassetten in den Taschen wirkt Schloss knacken. -->
 	<Script file="LockboxClick.lua"/>
 	<!-- Rangleiste im Berufsfenster: Gifte mit Angeln-Füllung in Giftgrün. -->

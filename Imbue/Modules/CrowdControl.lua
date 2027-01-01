@@ -1436,13 +1436,33 @@ function CrowdControl:SetLiveControl(control)
 	if self:IsEnabled() then self:UpdateForUnit("target") end
 end
 
+-- Einheiten-Token eines Namensschilds. Forever-Schilder haben teils kein namePlateUnitToken, nur
+-- UnitFrame.unit; ohne diesen Rückfall wurde das Schild bei Effekten ohne Aura (Tritt-Sperre) nie neu gezeichnet.
+local function PlateToken(plate)
+	if not plate then return nil end
+	local token = Safe(plate.namePlateUnitToken)
+	if type(token) ~= "string" and plate.UnitFrame then token = Safe(plate.UnitFrame.unit) end
+	return type(token) == "string" and token or nil
+end
+
+-- Namensschild-Token des Ziels: direkt, sonst per GUID unter allen sichtbaren Schildern gesucht.
+local function TargetPlateToken()
+	local token = PlateToken(PlateFor("target"))
+	if token then return token end
+	local key = KeyFor("target")
+	if not (key and C_NamePlate and C_NamePlate.GetNamePlates) then return nil end
+	for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
+		local unit = PlateToken(plate)
+		if unit and KeyFor(unit) == key then return unit end
+	end
+end
+
 -- Nach einem eigenen Zauber oder Treffer: Zielfenster und das passende Namensschild neu zeichnen.
 function CrowdControl:UpdateForUnit(unit)
 	if IsTarget(unit) then
 		self:UpdateTargetFrame()
-		local plate = C_NamePlate.GetNamePlateForUnit("target")
-		local token = plate and Safe(plate.namePlateUnitToken)
-		if type(token) == "string" then self:UpdateUnit(token) end
+		local token = TargetPlateToken()
+		if token and token ~= unit then self:UpdateUnit(token) end
 	end
 	if type(unit) == "string" and unit:match("^nameplate%d+$") then self:UpdateUnit(unit) end
 end
@@ -1450,7 +1470,7 @@ end
 function CrowdControl:UpdateAll()
 	if not C_NamePlate or not C_NamePlate.GetNamePlates then return end
 	for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
-		local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+		local unit = PlateToken(plate)
 		if unit then self:UpdateUnit(unit) end
 	end
 end

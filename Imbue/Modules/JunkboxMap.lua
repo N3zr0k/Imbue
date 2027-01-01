@@ -208,6 +208,19 @@ local function SkillColor(need)
 	return "|cff808080"
 end
 
+-- Dieselben Bänder als Farbe für die Kartensymbole (Sven 2027-01-01): grau/grün/gelb/orange = Punkte
+-- möglich bzw. nicht mehr, rot = noch nicht zu öffnen. nil = Stufe oder eigener Wert unbekannt.
+local function SkillRGB(need)
+	local info = PickPocket.LockpickInfo and { PickPocket.LockpickInfo() }
+	if not (need and info and info[2]) then return end
+	local diff = (info[2] or 0) + (info[4] or 0) - need
+	if diff < 0 then return 1, 0.13, 0.13 end
+	if diff < 25 then return 1, 0.5, 0.25 end
+	if diff < 50 then return 1, 1, 0 end
+	if diff < 100 then return 0.25, 0.75, 0.25 end
+	return 0.55, 0.55, 0.55
+end
+
 local function Colored(need, text)
 	return SkillColor(need) .. text .. "|r"
 end
@@ -311,6 +324,8 @@ local function OnLootOpened()
 	if picked or ChestIDs()[objectID] or LOCK_SKILL[objectID] or (ns.KnownChestNames and ns.KnownChestNames[objectID]) then
 		if picked then lastPick = nil end
 		lootSlots.spot = AddChest(lootSlots.pos, objectID, lootSlots.name, lootSlots.zone)
+		-- Truhensuche (ChestFinder.lua): erste geöffnete Truhe startet den Pfeil, jede weitere schaltet weiter.
+		if PickPocket.OnChestOpened then PickPocket:OnChestOpened(lootSlots.pos) end
 		if picked then
 			if picked.hover then MergeSkill(objectID, picked.hover.lo, picked.hover.hi) end
 			-- Geknackt heißt: Stufe höchstens dein Wert.
@@ -361,6 +376,18 @@ end)
 for _, event in ipairs({ "UNIT_SPELLCAST_SENT", "LOOT_OPENED", "LOOT_READY", "LOOT_SLOT_CLEARED", "LOOT_CLOSED" }) do
 	pcall(lootFrame.RegisterEvent, lootFrame, event)
 end
+
+-- Schlossknacken-Wert gestiegen: Farben der Kartensymbole neu (höchstens alle 2 s).
+local skillFrame, skillPending = CreateFrame("Frame"), false
+pcall(skillFrame.RegisterEvent, skillFrame, "SKILL_LINES_CHANGED")
+skillFrame:SetScript("OnEvent", function()
+	if skillPending or not Imbue.db then return end
+	skillPending = true
+	C_Timer.After(2, function()
+		skillPending = false
+		PickPocket:UpdateBoxPins()
+	end)
+end)
 
 -- Taschendiebstahl (Sven 2026-12-19): keine Karte, aber je NPC-ID merken, wie oft er bestohlen
 -- wurde, welche Kassetten er brachte und wo (Koordinaten); Grundlage für einen späteren Tooltip.
@@ -589,7 +616,9 @@ local OPTION = { minimap = "boxMap", worldmap = "boxWorldMap" }
 
 -- Mitgelieferte Orte (JunkboxData.lua) ohne die, die du selbst schon gemerkt hast (gleiche
 -- Objekt-ID in MERGE_YARDS): eigener Punkt hat Zähler und Kassetten, darum geht er vor.
+local knownCache
 local function KnownSpots()
+	if knownCache then return knownCache end
 	local byMap = {}
 	for _, row in ipairs(ns.KnownChests or {}) do
 		local objectID, mapID, x, y = row[1], row[2], row[3] / 100, row[4] / 100
@@ -641,6 +670,8 @@ local function KnownSpots()
 		byMap[e[1]] = byMap[e[1]] or {}
 		table.insert(byMap[e[1]], e[2])
 	end
+	-- Gemerkt bis zum nächsten Neuzeichnen der Punkte: die Truhensuche fragt jede Sekunde.
+	knownCache = byMap
 	return byMap
 end
 
@@ -673,6 +704,7 @@ local function SyncGatherMate(show)
 end
 
 function PickPocket:UpdateBoxPins()
+	knownCache = nil
 	-- Früher getrennt schaltbar: beide angleichen (an, wenn eins an war).
 	local both = (db().boxMap or db().boxWorldMap) and true or false
 	db().boxMap, db().boxWorldMap = both, both
@@ -695,11 +727,19 @@ function PickPocket:UpdateBoxPins()
 				pin.spot = spot
 				-- Noch nicht selbst geöffnet/bestätigt (nur mitgeliefert): verschlossene Truhe (Sven).
 				pin.icon:SetAtlas(spot.known and ATLAS.locked or ATLAS.default)
-				-- Minimap: in Schurkengelb (Klassenfarbe), sonst schlecht erkennbar (Sven 2026-12-21).
-				if which == "minimap" then
+				-- Stufe bekannt: Farbe nach eigenem Schlossknacken-Wert (Sven 2027-01-01).
+				local r, g, b = SkillRGB(PickPocket.ChestNeed(spot))
+				if r then
+					pin.icon:SetDesaturated(true)
+					pin.icon:SetVertexColor(r, g, b)
+				elseif which == "minimap" then
+					-- Minimap: in Schurkengelb (Klassenfarbe), sonst schlecht erkennbar (Sven 2026-12-21).
 					local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS.ROGUE
 					pin.icon:SetDesaturated(true)
 					pin.icon:SetVertexColor(c and c.r or 1, c and c.g or 0.96, c and c.b or 0.41)
+				else
+					pin.icon:SetDesaturated(false)
+					pin.icon:SetVertexColor(1, 1, 1)
 				end
 				if AddPin(self, which, mapID, pin, spot) then
 					kind.used[#kind.used + 1] = pin
@@ -716,6 +756,44 @@ function PickPocket:UpdateBoxPins()
 		end
 	end
 end
+
+-- Für die Truhensuche (ChestFinder.lua) ------------------------------------------
+
+-- Alle Truhen einer Karte: eigene Funde und mitgelieferte/GatherMate2-Orte (ohne Doppelte).
+function PickPocket.ChestSpots(mapID)
+	local list = {}
+	for _, s in ipairs(Spots()[mapID] or {}) do list[#list + 1] = s end
+	for _, s in ipairs(KnownSpots()[mapID] or {}) do list[#list + 1] = s end
+	return list
+end
+
+-- Alle Karten mit Truhen (für die Suche nach dem nächsten Gebiet).
+function PickPocket.ChestMaps()
+	local maps = {}
+	for mapID, list in pairs(Spots()) do if #list > 0 then maps[mapID] = true end end
+	for mapID in pairs(KnownSpots()) do maps[mapID] = true end
+	return maps
+end
+
+-- Nötiger Schlossknacken-Wert eines Punkts (untere Grenze), nil = unbekannt.
+function PickPocket.ChestNeed(spot)
+	local fixed = spot.objectID and LOCK_SKILL[spot.objectID]
+	if type(fixed) == "number" then return fixed end
+	if fixed then return tonumber(tostring(fixed):match("%d+")) end
+	local r = spot.objectID and ChestSkill()[spot.objectID]
+	if r then return r[1] end
+	if spot.gm and GM_NODES[spot.gm] then return GM_NODES[spot.gm][1] end
+end
+
+-- Eigener Schlossknacken-Wert inkl. Bonus, nil = nicht bekannt.
+function PickPocket.OwnLockSkill()
+	if not PickPocket.LockpickInfo then return end
+	local _, rank, maxRank, modifier = PickPocket.LockpickInfo()
+	if not rank or (maxRank or 0) <= 0 then return end
+	return rank + (modifier or 0)
+end
+
+PickPocket.SkillColor = SkillColor
 
 -- Debug (Sven 2026-12-20): Bei /imbue debug hängt Imbue an Tooltips von Weltobjekten und NPCs in
 -- Grau alles an, was es dazu auslesen kann oder gespeichert hat.
